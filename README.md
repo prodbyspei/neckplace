@@ -2,13 +2,14 @@
 
 **Neckplace**, markanın NFC çipli kolyelerini uygulamaya kaydeden, klon korumalı donanım doğrulaması sunan ve sevgililerin fiziksel bir takı üzerinden günlük duygusal bağ kurmasını sağlayan Android öncelikli mobil uygulamadır.
 
-> İlerleme Durumu: **Gün 4 / 45 tamamlandı** (Faz 0 — Planlama, Marka ve Temel Kurulum)
+> İlerleme Durumu: **Gün 5 / 45 tamamlandı — Faz 0 bitti!** (Sıradaki: Faz 1 — Çekirdek Altyapı & NFC Motoru)
 
 ## Kesinleşen Mimari ve Ürün Kararları
 
 | Alan | Karar |
 | :--- | :--- |
-| **Platform** | Android (Kotlin + Jetpack Compose + Material 3 + Clean Architecture / MVVM-MVI) |
+| **Platform** | Android (Kotlin `2.0.21` + Jetpack Compose + Material 3 + Hilt + Gradle Version Catalog) |
+| **Modüller** | `:app`, `:core:model`, `:core:ui`, `:core:nfc`, `:core:database`, `:core:network` |
 | **Backend (Ücretsiz)** | Google Cloud Starter Tier / Firebase (`utopian-pipe-2tpdm`, `europe-west2`) — Auth (Google Sign-In), Firestore (`neckplace-db`, free tier), Security Rules, ileride sunucu tarafı doğrulama için Cloud Run |
 | **NFC Donanım** | Prototip: `NTAG215` + uygulama içi Debug NFC Simülatörü → Üretim: `NTAG 424 DNA` (SUN / AES-128) |
 | **Satış / Kayıt Modeli** | Hem çift seti (iki eş kolye) hem tekli kolye kaydı + sonradan eşleştirme (QR / davet kodu / NFC) |
@@ -17,12 +18,18 @@
 ## Firebase Kurulum Özeti (Fatura Hesabı Gerekmez)
 
 - **Proje:** `utopian-pipe-2tpdm` (`Starter Tier`, bölge: `europe-west2`)
-- **Android Uygulaması:** `com.neckplace.app` (`app/google-services.json` yerel olarak hazır, `.gitignore` ile korunuyor)
+- **Android Uygulaması:** `com.neckplace.app` (`app/google-services.json` yerel olarak hazır; örnek şablon: [app/google-services.json.example](app/google-services.json.example))
 - **Firestore Veritabanı:** `neckplace-db` (Enterprise, `freeTier: true` / `freeTierLimited: true`)
 - **Kimlik Doğrulama:** Firebase Auth — Google Sign-In etkin
 - **Veri Modeli & Kurallar:** [firebase-blueprint.json](firebase-blueprint.json) ve [firestore.rules](firestore.rules) (bağımsız denetimden `4/5` alarak `neckplace-db` üzerine yayınlandı)
 
-> Not: `prodbyspei/neckplace` herkese açık bir repo olduğu için `app/google-services.json` ve `firebase-applet-config.json` dosyaları git dışında tutulur.
+> Not: `prodbyspei/neckplace` herkese açık bir repo olduğu için `app/google-services.json` ve `firebase-applet-config.json` dosyaları git dışında tutulur. CI derlemeleri gizli config olmadan da çalışacak şekilde yapılandırıldı.
+
+## Derleme ve Test
+
+```bash
+./gradlew testDebugUnitTest :core:model:test :app:assembleDebug
+```
 
 ## Dokümantasyon
 
