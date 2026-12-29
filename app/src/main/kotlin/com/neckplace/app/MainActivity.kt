@@ -1,5 +1,9 @@
 package com.neckplace.app
 
+import android.content.Intent
+import android.nfc.NdefMessage
+import android.nfc.NfcAdapter
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +28,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -42,10 +49,16 @@ import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceScreen
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
+import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.nfc.NdefMessageParser
+import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.ui.theme.NeckplaceTheme
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 
 private object NeckplaceRoutes {
     const val HOME = "biz"
@@ -63,18 +76,83 @@ private data class NeckplaceTab(
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject
+    lateinit var sessionPreferences: LocalSessionPreferences
+
+    private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleIncomingIntent(intent)
+        restorePendingNfcPayloadIfNeeded()
         setContent {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
+            val pendingEvent by incomingNfcEvent.collectAsState()
             NeckplaceTheme(sharedTheme = activeTheme) {
                 NeckplaceAppShell(
                     activeTheme = activeTheme,
                     onSelectTheme = { activeTheme = it },
+                    pendingNfcEvent = pendingEvent,
+                    onConsumePendingNfc = {
+                        incomingNfcEvent.value = null
+                        lifecycleScope.launch {
+                            sessionPreferences.setPendingNfcPayload(null)
+                        }
+                    },
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        val event = NdefMessageParser.parseLaunchUri(intent.dataString)
+            ?: parseNdefExtra(intent)
+            ?: return
+
+        incomingNfcEvent.value = event
+        if (event is NfcReadEvent.Success) {
+            lifecycleScope.launch {
+                sessionPreferences.setPendingNfcPayload(event.payload.rawUrl)
+            }
+        }
+    }
+
+    private fun restorePendingNfcPayloadIfNeeded() {
+        if (incomingNfcEvent.value != null) return
+        lifecycleScope.launch {
+            val saved = sessionPreferences.getPendingNfcPayload() ?: return@launch
+            val restored = NdefMessageParser.parseLaunchUri(saved)
+            if (restored != null) {
+                incomingNfcEvent.value = restored
+            } else {
+                sessionPreferences.setPendingNfcPayload(null)
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun parseNdefExtra(intent: Intent): NfcReadEvent? {
+        if (intent.action != NfcAdapter.ACTION_NDEF_DISCOVERED) return null
+        val messages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableArrayExtra(
+                NfcAdapter.EXTRA_NDEF_MESSAGES,
+                NdefMessage::class.java,
+            )
+        } else {
+            intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
+                ?.filterIsInstance<NdefMessage>()
+                ?.toTypedArray()
+        }
+        val firstMessage = messages?.firstOrNull() ?: return null
+        return NdefMessageParser.parseMessage(firstMessage).event
     }
 }
 
@@ -82,6 +160,8 @@ class MainActivity : ComponentActivity() {
 private fun NeckplaceAppShell(
     activeTheme: SharedTheme,
     onSelectTheme: (SharedTheme) -> Unit,
+    pendingNfcEvent: NfcReadEvent?,
+    onConsumePendingNfc: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -98,6 +178,12 @@ private fun NeckplaceAppShell(
     val openScan = {
         navController.navigate(NeckplaceRoutes.SCAN) {
             launchSingleTop = true
+        }
+    }
+
+    LaunchedEffect(pendingNfcEvent) {
+        if (pendingNfcEvent != null && currentRoute != NeckplaceRoutes.SCAN) {
+            openScan()
         }
     }
 
@@ -186,7 +272,11 @@ private fun NeckplaceAppShell(
                     ) + fadeOut(tween(200))
                 },
             ) {
-                ScanScreen(onClose = { navController.popBackStack() })
+                ScanScreen(
+                    onClose = { navController.popBackStack() },
+                    initialEvent = pendingNfcEvent,
+                    onConsumeInitialEvent = onConsumePendingNfc,
+                )
             }
         }
     }
