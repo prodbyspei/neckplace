@@ -4,20 +4,41 @@ import android.app.Activity
 import android.nfc.NfcAdapter
 import android.nfc.Tag
 import android.nfc.tech.Ndef
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /**
- * Lifecycle-aware wrapper around [NfcAdapter.enableReaderMode] that reads NDEF URI records
- * from Neckplace NFC necklaces and emits typed [NfcReadEvent] updates.
+ * Lifecycle-aware wrapper around [NfcAdapter.enableReaderMode] that reads NDEF URI + AAR records
+ * from Neckplace necklaces and supports one-shot debug provisioning via [NfcTagWriter].
  */
-class NfcReaderController {
+class NfcReaderController(
+    private val tagWriter: NfcTagWriter = NfcTagWriter(),
+) {
     private val _events = MutableSharedFlow<NfcReadEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<NfcReadEvent> = _events.asSharedFlow()
 
+    private val _writeResults = MutableSharedFlow<NfcWriteResult>(extraBufferCapacity = 2)
+    val writeResults: SharedFlow<NfcWriteResult> = _writeResults.asSharedFlow()
+
+    private val pendingWriteSerial = AtomicReference<String?>(null)
+
     private val readerCallback = NfcAdapter.ReaderCallback { tag ->
-        _events.tryEmit(readTag(tag))
+        val writeSerial = pendingWriteSerial.getAndSet(null)
+        if (writeSerial != null) {
+            _writeResults.tryEmit(tagWriter.writeProvisionTag(tag, writeSerial))
+        } else {
+            _events.tryEmit(readTag(tag))
+        }
+    }
+
+    fun armWriteOnce(serialNo: String) {
+        pendingWriteSerial.set(serialNo.trim())
+    }
+
+    fun cancelWrite() {
+        pendingWriteSerial.set(null)
     }
 
     fun start(activity: Activity): NfcAvailability {
