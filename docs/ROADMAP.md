@@ -106,7 +106,7 @@ flowchart LR
 - [x] **Gün 2 — Kullanıcı Akışları:** İlk indirme, kolye okutma, kayıt, eşleşme, günlük kullanım ve kayıp kolye akış diyagramlarını çıkar. *(Tamamlandı — 29 Aralık 2026, `docs/USER_FLOWS.md`)*
 - [x] **Gün 3 — Veri Modeli & Güvenlik Kuralları:** Tüm koleksiyon/tabloları ve "yalnızca eşleşmiş 2 kişi erişebilir" kurallarını dokümante et. *(Tamamlandı — 29 Aralık 2026, `docs/API_CONTRACT.md` & `firestore.rules`)*
 - [x] **Gün 4 — Tasarım Sistemi & Ekran Wireframe'leri:** Neckplace renk paleti (koyu/açık + altın/gümüş/rose gold vurguları), tipografi ve ana ekran taslakları. *(Tamamlandı — 29 Aralık 2026, `docs/DESIGN_SYSTEM.md`)*
-- [ ] **Gün 5 — Android Proje İskeleti:** Repo kurulumu, Gradle Version Catalog, modül yapısı, Hilt, ktlint/detekt, Git branch stratejisi ve ilk GitHub Actions build'i.
+- [x] **Gün 5 — Android Proje İskeleti:** Repo kurulumu, Gradle Version Catalog, modül yapısı, Hilt, ktlint/detekt, Git branch stratejisi ve ilk GitHub Actions build'i. *(Tamamlandı — 29 Aralık 2026; ktlint/detekt Faz 1'de eklenebilir)*
 
 ### Faz 1 — Çekirdek Altyapı & NFC Motoru (Gün 6–12)
 - [ ] **Gün 6 — `:core:ui` & Navigasyon:** Material 3 teması, ortak buton/kart bileşenleri, bottom navigation iskeleti ve geçiş animasyonları.
