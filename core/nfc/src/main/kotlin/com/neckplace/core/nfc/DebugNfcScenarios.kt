@@ -25,7 +25,7 @@ object DebugNfcScenarios {
         DebugNfcScenario(
             id = "UNCLAIMED_SINGLE",
             title = "Yeni Tekli Kolye",
-            subtitle = "UNCLAIMED · NTAG215 · Sahiplenme sihirbazı",
+            subtitle = "UNCLAIMED · NTAG213 / 215 / 216 · Sahiplenme sihirbazı",
             rawUrl = "${NdefMessageParser.TAG_URL_PREFIX}NP-SIM-SINGLE-001",
             uidHex = "04A10102030480",
             expectedAction = ScanAction.CLAIM_WIZARD,

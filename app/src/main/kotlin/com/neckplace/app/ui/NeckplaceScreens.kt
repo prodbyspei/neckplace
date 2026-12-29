@@ -251,7 +251,7 @@ fun NecklaceScreen(
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
             CertificateRow("Seri Numarası", "NP-2026-000123")
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
-            CertificateRow("Çip Türü", "NTAG 215 (Prototip)")
+            CertificateRow("Çip Türü", "NTAG 213 / 215 / 216")
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

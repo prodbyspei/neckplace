@@ -73,7 +73,12 @@ class NfcReaderController(
                     runCatching { ndef.close() }
                 }
             }
-            NdefMessageParser.parseMessage(message, uidHex).event
+            val maxBytes = runCatching { ndef.maxSize }.getOrNull()
+            NdefMessageParser.parseMessage(
+                message = message,
+                uidHex = uidHex,
+                detectedNdefMaxBytes = maxBytes,
+            ).event
         }.getOrElse { error ->
             NfcReadEvent.Error(error.message ?: "Etiket okunurken hata oluştu. Kolyeyi sabit tut.")
         }

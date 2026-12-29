@@ -21,6 +21,7 @@ object NdefMessageParser {
     fun parseMessage(
         message: NdefMessage?,
         uidHex: String? = null,
+        detectedNdefMaxBytes: Int? = null,
     ): ParsedNdefTag {
         if (message == null || message.records.isEmpty()) {
             return ParsedNdefTag(event = NfcReadEvent.EmptyTag(uidHex = uidHex))
@@ -40,6 +41,7 @@ object NdefMessageParser {
             uriCandidates = uriCandidates,
             aarPackages = aarPackages,
             uidHex = uidHex,
+            detectedNdefMaxBytes = detectedNdefMaxBytes,
         )
     }
 
@@ -47,6 +49,7 @@ object NdefMessageParser {
         uriCandidates: List<String>,
         aarPackages: List<String>,
         uidHex: String? = null,
+        detectedNdefMaxBytes: Int? = null,
     ): ParsedNdefTag {
         val matchingAar = aarPackages.firstOrNull { it == APP_PACKAGE_NAME }
         val firstAar = matchingAar ?: aarPackages.firstOrNull()
@@ -66,6 +69,7 @@ object NdefMessageParser {
         val event = NdefTagExtractor.extractNecklaceEvent(
             uriCandidates = uriCandidates,
             uidHex = uidHex,
+            detectedNdefMaxBytes = detectedNdefMaxBytes,
         )
         return ParsedNdefTag(
             event = event,

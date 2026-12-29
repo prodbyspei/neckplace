@@ -18,11 +18,14 @@ class NfcProvisionSpecTest {
     }
 
     @Test
-    fun estimatesReasonableByteSizeForNtag215() {
+    fun estimatesByteSizeFittingInsideNtag213() {
         val url = "https://neckplace.app/t/NP-TEST-000101"
         val size = NfcProvisionSpec.estimateMessageBytes(url)
-        // NTAG215 holds ~504 bytes of user memory; URI + AAR must fit comfortably.
-        assertTrue("Expected size in 40..120 bytes, got $size", size in 40..120)
+        // Must fit comfortably inside NTAG213 (~137 usable NDEF bytes), NTAG215, and NTAG216.
+        assertTrue(
+            "Expected size under NTAG213 limit (${NfcTagClassifier.NTAG213_TYPICAL_MAX_BYTES}), got $size",
+            size in 40..NfcTagClassifier.NTAG213_TYPICAL_MAX_BYTES,
+        )
     }
 
     @Test

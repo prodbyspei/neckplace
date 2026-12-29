@@ -28,7 +28,7 @@ Neckplace gerçek bir marka olduğu için NFC çip seçimi kritik bir karardır:
 | **Maliyet** | Çok düşük | Orta |
 
 **Önerilen Hibrit Yaklaşım:**
-- **Geliştirme sürecinde:** Ucuz `NTAG215` etiketlerle + uygulama içindeki **Debug NFC Simülatörü** ile ilerlemek (emülatörde fiziksel etiket olmadan tüm akışlar test edilebilir).
+- **Geliştirme sürecinde:** Tüm ekonomik **`NTAG213 / 215 / 216`** etiketlerle (otomatik kapasite tanıma) + uygulama içindeki **Debug NFC Simülatörü** ile ilerlemek.
 - **Üretimde:** `NTAG 424 DNA` çipler veya sunucu tarafında doğrulanan `batchId + serialNo + tek seferlik aktivasyon kodu` (yedek QR ile).
 - **App Links:** Etikete `https://neckplace.app/t/{payload}` gibi bir NDEF URI + `Android Application Record (AAR)` yazılarak telefonun kilidi açıkken uygulama kapalı olsa dahi doğrudan Neckplace açılır.
 

@@ -6,7 +6,8 @@ import java.net.URI
 
 /**
  * Parses Neckplace App Link / NDEF URI records (`https://neckplace.app/t/{serialNo}`).
- * Supports both NTAG215 prototype URLs and NTAG 424 DNA SUN query parameters (`picc`, `cmac`).
+ * Supports NTAG213 / NTAG215 / NTAG216 / generic NDEF URLs and NTAG 424 DNA SUN parameters
+ * (`picc`, `cmac`).
  */
 object NecklaceUriParser {
     private const val EXPECTED_SCHEME = "https"
@@ -14,7 +15,10 @@ object NecklaceUriParser {
     private const val TAG_PATH_PREFIX = "/t/"
     private val SERIAL_REGEX = Regex("^[A-Za-z0-9_-]{3,64}$")
 
-    fun parse(rawUrl: String): Result<NecklaceTagPayload> {
+    fun parse(
+        rawUrl: String,
+        detectedNdefMaxBytes: Int? = null,
+    ): Result<NecklaceTagPayload> {
         val uri = runCatching { URI(rawUrl.trim()) }.getOrElse {
             return Result.failure(IllegalArgumentException("Malformed NFC URI"))
         }
@@ -35,7 +39,11 @@ object NecklaceUriParser {
         val queryParams = parseQuery(uri.rawQuery)
         val picc = queryParams["picc"]?.takeIf { it.isNotBlank() }
         val cmac = queryParams["cmac"]?.takeIf { it.isNotBlank() }
-        val chipType = if (picc != null && cmac != null) ChipType.NTAG424_DNA else ChipType.NTAG215
+        val chipType = if (picc != null && cmac != null) {
+            ChipType.NTAG424_DNA
+        } else {
+            NfcTagClassifier.classifyByMaxSize(detectedNdefMaxBytes)
+        }
 
         return Result.success(
             NecklaceTagPayload(

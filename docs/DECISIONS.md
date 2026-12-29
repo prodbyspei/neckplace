@@ -14,9 +14,9 @@
 - **Güvenlik İlkesi:** Çift verilerine yalnızca `ACTIVE` durumundaki `Couple` belgesinde yer alan 2 kullanıcı UID'si erişebilir; NFC imza doğrulaması, sahiplik atama ve eşleştirme işlemleri istemciye güvenmeden sunucu tarafında (Cloud Run Admin SDK) yapılır.
 
 ### 1.2 NFC Donanım & Test Stratejisi
-- **Prototip / Geliştirme:** Fiziksel etiket henüz mevcut olmadığı için geliştirme süreci uygulama içi **Debug NFC Simülatörü** ile başlayacak; test aşamasında ekonomik `NTAG215` etiketlerle doğrulanacak.
-- **Üretim:** `NTAG 424 DNA` (AES-128 / SUN dinamik imza) ile klon koruması sağlanacak.
-- **Soyutlama:** `:core:nfc` modülü, çip tipinden bağımsız bir `NecklaceTagPayload` modeli sunacak; böylece `NTAG215` simülasyonundan `NTAG 424 DNA` üretimine geçerken UI ve domain katmanı değişmeyecek.
+- **Prototip / Geliştirme:** Uygulama içi **Debug NFC Simülatörü** ile birlikte tüm standart NDEF etiketleri (**`NTAG213`, `NTAG215`, `NTAG216`** — `ndef.maxSize` üzerinden otomatik algılanır) desteklenir.
+- **Üretim:** `NTAG 424 DNA` (AES-128 / SUN dinamik imza) ile klon koruması sağlanacak; `NTAG213/215/216` etiketler de uyumluluk içinde çalışmaya devam eder.
+- **Soyutlama:** `:core:nfc` modülü, çip tipinden bağımsız bir `NecklaceTagPayload` modeli sunar; `NTAG213/215/216` ve `NTAG 424 DNA` aynı okuma/ayrıştırma hattını kullanır.
 
 ### 1.3 Kolye Kayıt & Satış Modeli
 - **Çift Seti (Paired Set):** Kutudan çıkan iki eş kolye ortak bir `pairGroupId` taşır; ikinci kişi kendi eş kolyesini okuttuğunda hızlı çift eşleşme ritüeli tetiklenir.

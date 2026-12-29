@@ -82,7 +82,7 @@ object NfcProvisionSpec {
 
 /**
  * Writes a Neckplace NDEF URI record + Android Application Record (AAR) to writable NFC tags
- * (such as NTAG215 prototype tags) and reads the message back to confirm provisioning.
+ * (NTAG213 / NTAG215 / NTAG216 and other standard NDEF tags) and reads the message back to confirm provisioning.
  */
 class NfcTagWriter {
     fun writeProvisionTag(
