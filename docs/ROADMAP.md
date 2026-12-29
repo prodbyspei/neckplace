@@ -113,7 +113,7 @@ flowchart LR
 - [x] **Gün 7 — `:core:model` & Sözleşmeler:** Domain modelleri, `Result`/hata sınıfları ve repository arayüzleri. *(Tamamlandı — 29 Aralık 2026)*
 - [x] **Gün 8 — `:core:nfc` Okuma Motoru:** `NfcAdapter`, `enableReaderMode`, Foreground Dispatch, cihazda NFC yok/kapalı durum ekranları. *(Tamamlandı — 29 Aralık 2026)*
 - [x] **Gün 9 — App Links & Payload Parser:** `intent-filter`, `https://neckplace.app/t/...` URL ve NDEF çözümleyici, hatalı/yabancı etiket yönetimi. *(Tamamlandı — 29 Aralık 2026)*
-- [ ] **Gün 10 — Debug NFC Simülatörü:** Fiziksel etiket olmadan emülatörde sanal kolye okutma (geçerli, sahte, kayıtlı, eş kolye senaryoları) + gerçek etiket testi.
+- [x] **Gün 10 — Debug NFC Simülatörü:** Fiziksel etiket olmadan emülatörde sanal kolye okutma (geçerli, sahte, kayıtlı, eş kolye senaryoları) + gerçek etiket testi. *(Tamamlandı — 29 Aralık 2026; gerçek etiket testi etiket temin edilince yapılacak)*
 - [ ] **Gün 11 — Dahili NFC Yazma/Provizyon Aracı:** Geliştirici ekranından test etiketlerine NDEF URI + AAR yazabilme ve okutma doğrulaması.
 - [ ] **Gün 12 — NFC Güvenlik Sözleşmesi:** UID/HMAC ve üretim için `NTAG 424 DNA` SUN doğrulama akışının istemci–sunucu arayüzünü tanımlama.
 

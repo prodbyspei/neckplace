@@ -13,7 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Nfc
@@ -39,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.neckplace.app.BuildConfig
 import com.neckplace.core.nfc.NfcAvailability
 import com.neckplace.core.nfc.NfcAvailabilityChecker
 import com.neckplace.core.nfc.NfcReadEvent
@@ -67,23 +71,27 @@ fun ScanScreen(
 
     var availability by remember { mutableStateOf(availabilityChecker.check()) }
     var lastEvent by remember { mutableStateOf<NfcReadEvent?>(null) }
+    var simulatedActionLabel by remember { mutableStateOf<String?>(null) }
+    var showSimulator by remember { mutableStateOf(false) }
+
+    fun handleEvent(event: NfcReadEvent, simLabel: String? = null) {
+        lastEvent = event
+        simulatedActionLabel = simLabel
+        if (event is NfcReadEvent.Success) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
 
     LaunchedEffect(initialEvent) {
         if (initialEvent != null) {
-            lastEvent = initialEvent
-            if (initialEvent is NfcReadEvent.Success) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
+            handleEvent(initialEvent)
             onConsumeInitialEvent()
         }
     }
 
     LaunchedEffect(readerController) {
         readerController.events.collect { event ->
-            lastEvent = event
-            if (event is NfcReadEvent.Success) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
+            handleEvent(event)
         }
     }
 
@@ -117,9 +125,17 @@ fun ScanScreen(
         }
     }
 
+    if (BuildConfig.DEBUG && showSimulator) {
+        DebugNfcSimulatorSheet(
+            onDismiss = { showSimulator = false },
+            onSimulateEvent = { event, label -> handleEvent(event, simLabel = label) },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
@@ -144,20 +160,32 @@ fun ScanScreen(
                 )
                 SectionOverlineLabel(text = "NFC CONNECT")
             }
-            Spacer(modifier = Modifier.size(48.dp))
+            if (BuildConfig.DEBUG) {
+                IconButton(onClick = { showSimulator = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.BugReport,
+                        contentDescription = "Debug NFC Simülatörü",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            } else {
+                Spacer(modifier = Modifier.size(48.dp))
+            }
         }
 
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when (availability) {
                 NfcAvailability.AVAILABLE -> {
                     PulseGlowRing(
-                        size = 248.dp,
+                        size = 236.dp,
                         showPendantLineArt = true,
                     )
-                    Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
                     Text(
                         text = "Kolyeni telefona\nyaklaştır",
                         style = MaterialTheme.typography.headlineLarge,
@@ -171,15 +199,11 @@ fun ScanScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(modifier = Modifier.height(18.dp))
+                    Spacer(modifier = Modifier.height(16.dp))
                     MoodChip(
                         label = "Taranmaya hazır",
                         dotColor = NeckplaceThemeTokens.extendedColors.success,
                     )
-                    lastEvent?.let { event ->
-                        Spacer(modifier = Modifier.height(16.dp))
-                        ScanEventCard(event = event)
-                    }
                 }
 
                 NfcAvailability.DISABLED -> {
@@ -237,34 +261,62 @@ fun ScanScreen(
                     }
                 }
             }
+
+            lastEvent?.let { event ->
+                Spacer(modifier = Modifier.height(18.dp))
+                ScanEventCard(
+                    event = event,
+                    simulatedActionLabel = simulatedActionLabel,
+                )
+            }
         }
 
-        NeckplaceSecondaryButton(
-            text = "Geri Dön",
-            onClick = onClose,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (BuildConfig.DEBUG) {
+                NeckplacePrimaryButton(
+                    text = "Debug NFC Simülatörünü Aç",
+                    onClick = { showSimulator = true },
+                )
+            }
+            NeckplaceSecondaryButton(
+                text = "Geri Dön",
+                onClick = onClose,
+            )
+        }
     }
 }
 
 @Composable
-private fun ScanEventCard(event: NfcReadEvent) {
+private fun ScanEventCard(
+    event: NfcReadEvent,
+    simulatedActionLabel: String?,
+) {
     val extended = NeckplaceThemeTokens.extendedColors
     when (event) {
         is NfcReadEvent.Success -> {
             NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), accentBorder = true) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Verified,
-                        contentDescription = null,
-                        tint = extended.success,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Neckplace Kolye Algılandı",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = extended.success,
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Verified,
+                            contentDescription = null,
+                            tint = extended.success,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Neckplace Kolye Algılandı",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extended.success,
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
@@ -272,6 +324,18 @@ private fun ScanEventCard(event: NfcReadEvent) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                event.uidHex?.let { uid ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "UID: $uid",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                simulatedActionLabel?.let { label ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionOverlineLabel(text = "SİMÜLASYON AKSİYONU: $label")
+                }
             }
         }
 
@@ -288,6 +352,10 @@ private fun ScanEventCard(event: NfcReadEvent) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                simulatedActionLabel?.let { label ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SectionOverlineLabel(text = "SİMÜLASYON: $label")
+                }
             }
         }
 
