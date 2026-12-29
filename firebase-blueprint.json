@@ -1,0 +1,195 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Public-to-active-partner profile for a Neckplace user (PII-free).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "photoUrl": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "mood": { "type": "string", "enum": ["HAPPY", "MISSING_YOU", "HUG", "TIRED", "BUSY", "LOVE", "NONE"] },
+        "moodUpdatedAt": { "type": "string", "format": "date-time" },
+        "coupleId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "mood", "coupleId", "createdAt", "updatedAt"]
+    },
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Owner-only private account data and notification settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "fcmToken": { "type": "string", "maxLength": 512 },
+        "locale": { "type": "string", "enum": ["tr", "en"] },
+        "biometricLockEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "locale", "biometricLockEnabled", "createdAt", "updatedAt"]
+    },
+    "Necklace": {
+      "title": "Necklace",
+      "description": "Registered Neckplace NFC necklace. Authoritative fields are server-managed (Cloud Run Admin SDK).",
+      "type": "object",
+      "properties": {
+        "serialNo": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "chipType": { "type": "string", "enum": ["NTAG215", "NTAG424_DNA", "SIMULATOR"] },
+        "modelCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "pairGroupId": { "type": "string", "maxLength": 64 },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["UNCLAIMED", "ACTIVE", "LOST", "LOCKED"] },
+        "nickname": { "type": "string", "maxLength": 60 },
+        "lostModeEnabled": { "type": "boolean" },
+        "lostMessage": { "type": "string", "maxLength": 300 },
+        "scanCount": { "type": "integer", "minimum": 0 },
+        "firstClaimedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["serialNo", "chipType", "modelCode", "ownerUid", "status", "lostModeEnabled", "scanCount", "createdAt", "updatedAt"]
+    },
+    "Couple": {
+      "title": "Couple",
+      "description": "Shared bond linking at most 2 Neckplace users. Pairing, status transitions, streakCount, and totalScanCount are server-managed.",
+      "type": "object",
+      "properties": {
+        "memberIds": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 128 }, "minItems": 1, "maxItems": 2 },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "ARCHIVED"] },
+        "anniversaryDate": { "type": "string", "format": "date-time" },
+        "firstMetDate": { "type": "string", "format": "date-time" },
+        "sharedTheme": { "type": "string", "enum": ["OBSIDIAN_GOLD", "SILVER_MOON", "ROSE_QUARTZ"] },
+        "streakCount": { "type": "integer", "minimum": 0 },
+        "totalScanCount": { "type": "integer", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberIds", "status", "sharedTheme", "streakCount", "totalScanCount", "createdAt", "updatedAt"]
+    },
+    "Pulse": {
+      "title": "Pulse",
+      "description": "Instant heartbeat or thinking-of-you haptic ping between active partners.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["HEARTBEAT", "MISS_YOU", "HUG", "THINKING"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "readAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "type", "createdAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Secret note metadata; payload (body, mediaUrl) lives in payload/content to enforce NFC reveal.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 120 },
+        "mediaType": { "type": "string", "enum": ["TEXT", "PHOTO", "AUDIO"] },
+        "requireNfcReveal": { "type": "boolean" },
+        "nfcUnlockedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "openedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "mediaType", "requireNfcReveal", "createdAt"]
+    },
+    "NotePayload": {
+      "title": "NotePayload",
+      "description": "Protected note body/media stored at /notes/{noteId}/payload/content.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "mediaUrl": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "body", "createdAt"]
+    },
+    "Capsule": {
+      "title": "Capsule",
+      "description": "Time or scan-count locked capsule metadata; secret payload lives in payload/content.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unlockType": { "type": "string", "enum": ["DATE", "SCAN_COUNT"] },
+        "unlockAt": { "type": "string", "format": "date-time" },
+        "unlockScanTarget": { "type": "integer", "minimum": 1, "maximum": 1000000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "title", "unlockType", "createdAt"]
+    },
+    "CapsulePayload": {
+      "title": "CapsulePayload",
+      "description": "Protected capsule body/media stored at /capsules/{capsuleId}/payload/content.",
+      "type": "object",
+      "properties": {
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "mediaUrl": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUid", "body", "createdAt"]
+    },
+    "TimelineItem": {
+      "title": "TimelineItem",
+      "description": "Shared couple memory entry.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "mediaUrls": { "type": "array", "items": { "type": "string", "minLength": 10, "maxLength": 2048 }, "maxItems": 10 },
+        "songUrl": { "type": "string", "minLength": 10, "maxLength": 2048 },
+        "tags": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 32 }, "maxItems": 10 },
+        "memoryDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "title", "description", "memoryDate", "createdAt"]
+    },
+    "WishItem": {
+      "title": "WishItem",
+      "description": "Shared dream board / bucket list item.",
+      "type": "object",
+      "properties": {
+        "addedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 150 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["TRAVEL", "MOVIE", "ACTIVITY", "GIFT", "OTHER"] },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["addedByUid", "title", "category", "completed", "createdAt", "updatedAt"]
+    },
+    "DailyAnswer": {
+      "title": "DailyAnswer",
+      "description": "Partner response to a daily couple question (doc ID: {questionId}_{authorUid}).",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9_-]{1,64}$" },
+        "answer": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "questionId", "answer", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "User", "description": "Non-PII user profile readable by owner and matched ACTIVE partner." },
+    "/users_private/{userId}": { "schema": "UserPrivate", "description": "Owner-only email, FCM token, and private settings." },
+    "/necklaces/{necklaceId}": { "schema": "Necklace", "description": "Registered NFC necklaces (server-claimed; owner reads and toggles lost mode when ACTIVE/LOST)." },
+    "/couples/{coupleId}": { "schema": "Couple", "description": "Shared couple record (max 2 members). Client PENDING creation uses coupleId == auth.uid." },
+    "/couples/{coupleId}/pulses/{pulseId}": { "schema": "Pulse", "description": "Instant heartbeat / mood pings (ACTIVE couple only)." },
+    "/couples/{coupleId}/notes/{noteId}": { "schema": "Note", "description": "Secret note metadata (ACTIVE couple only)." },
+    "/couples/{coupleId}/notes/{noteId}/payload/content": { "schema": "NotePayload", "description": "Protected note body/media gated by requireNfcReveal & server nfcUnlockedAt." },
+    "/couples/{coupleId}/capsules/{capsuleId}": { "schema": "Capsule", "description": "Time/scan-locked capsule metadata (ACTIVE couple only)." },
+    "/couples/{coupleId}/capsules/{capsuleId}/payload/content": { "schema": "CapsulePayload", "description": "Protected capsule body/media gated by DATE/SCAN_COUNT unlock condition." },
+    "/couples/{coupleId}/timeline/{itemId}": { "schema": "TimelineItem", "description": "Shared couple memories timeline (ACTIVE couple only)." },
+    "/couples/{coupleId}/wishes/{wishId}": { "schema": "WishItem", "description": "Shared wishlist / dream board items (ACTIVE couple only)." },
+    "/couples/{coupleId}/daily_answers/{answerId}": { "schema": "DailyAnswer", "description": "Blind-revealed daily answers with deterministic ID {questionId}_{authorUid}." }
+  }
+}

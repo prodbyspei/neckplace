@@ -2,17 +2,27 @@
 
 **Neckplace**, markanın NFC çipli kolyelerini uygulamaya kaydeden, klon korumalı donanım doğrulaması sunan ve sevgililerin fiziksel bir takı üzerinden günlük duygusal bağ kurmasını sağlayan Android öncelikli mobil uygulamadır.
 
-> İlerleme Durumu: **Gün 1 / 45 tamamlandı** (Faz 0 — Planlama, Marka ve Temel Kurulum)
+> İlerleme Durumu: **Gün 1 / 45 tamamlandı + Ücretsiz Firebase Altyapısı hazır** (Faz 0 — Planlama, Marka ve Temel Kurulum)
 
 ## Kesinleşen Mimari ve Ürün Kararları
 
 | Alan | Karar |
 | :--- | :--- |
 | **Platform** | Android (Kotlin + Jetpack Compose + Material 3 + Clean Architecture / MVVM-MVI) |
-| **Backend** | Firebase (Auth, Cloud Firestore, Cloud Storage, Cloud Functions, FCM, App Check) |
+| **Backend (Ücretsiz)** | Google Cloud Starter Tier / Firebase (`utopian-pipe-2tpdm`, `europe-west2`) — Auth (Google Sign-In), Firestore (`neckplace-db`, free tier), Security Rules, ileride sunucu tarafı doğrulama için Cloud Run |
 | **NFC Donanım** | Prototip: `NTAG215` + uygulama içi Debug NFC Simülatörü → Üretim: `NTAG 424 DNA` (SUN / AES-128) |
 | **Satış / Kayıt Modeli** | Hem çift seti (iki eş kolye) hem tekli kolye kaydı + sonradan eşleştirme (QR / davet kodu / NFC) |
 | **Tasarım Dili** | Lüks & karanlık minimalizm (siyah/obsidyen zemin, şampanya/altın, gümüş vurgular, ince parıltılar) |
+
+## Firebase Kurulum Özeti (Fatura Hesabı Gerekmez)
+
+- **Proje:** `utopian-pipe-2tpdm` (`Starter Tier`, bölge: `europe-west2`)
+- **Android Uygulaması:** `com.neckplace.app` (`app/google-services.json` yerel olarak hazır, `.gitignore` ile korunuyor)
+- **Firestore Veritabanı:** `neckplace-db` (Enterprise, `freeTier: true` / `freeTierLimited: true`)
+- **Kimlik Doğrulama:** Firebase Auth — Google Sign-In etkin
+- **Veri Modeli & Kurallar:** [firebase-blueprint.json](firebase-blueprint.json) ve [firestore.rules](firestore.rules) (bağımsız denetimden `4/5` alarak `neckplace-db` üzerine yayınlandı)
+
+> Not: `prodbyspei/neckplace` herkese açık bir repo olduğu için `app/google-services.json` ve `firebase-applet-config.json` dosyaları git dışında tutulur.
 
 ## Dokümantasyon
 

@@ -7,10 +7,11 @@
 
 ## 1. Onaylanan Teknik & Ürün Kararları
 
-### 1.1 Backend: Firebase
-- **Seçim:** Firebase Auth, Cloud Firestore, Cloud Storage, Cloud Functions, Firebase Cloud Messaging (FCM) ve App Check.
-- **Gerekçe:** Gerçek zamanlı çift etkileşimi (ruh hali, kalp atışı/dürtme, gizli notlar) için düşük gecikmeli senkronizasyon, Android push bildirimlerinde native FCM entegrasyonu ve Cloud Functions üzerinden güvenli NFC doğrulama imkânı.
-- **Güvenlik İlkesi:** Çift verilerine yalnızca ilgili `Couple` belgesinde yer alan 2 kullanıcı UID'si erişebilir; NFC imza doğrulaması ve sahiplik atama işlemleri istemciye güvenmeden sunucu tarafında (Cloud Functions / Firestore transaction) yapılır.
+### 1.1 Backend: Firebase (Ücretsiz Google Cloud Starter Tier)
+- **Seçim:** Firebase Auth (Google Sign-In), Cloud Firestore Enterprise (`neckplace-db`, `--free-tier-limited`) ve Firestore Security Rules; sunucu tarafı doğrulama ve sahiplik/eşleştirme işlemleri için Blaze plan gerektiren Cloud Functions yerine ücretsiz Starter Tier kapsamındaki **Cloud Run** (Admin SDK) kullanılacak.
+- **Aktif Proje:** `utopian-pipe-2tpdm` (`europe-west2`, fatura hesabı yok, Android paket: `com.neckplace.app`).
+- **Gerekçe:** Gerçek zamanlı çift etkileşimi (ruh hali, kalp atışı/dürtme, gizli notlar) için düşük gecikmeli senkronizasyon, sıfır maliyetle başlangıç ve ileride istenirse tek adımda standart projeye (Blaze / Storage / FCM tam üretim) yükseltebilme esnekliği.
+- **Güvenlik İlkesi:** Çift verilerine yalnızca `ACTIVE` durumundaki `Couple` belgesinde yer alan 2 kullanıcı UID'si erişebilir; NFC imza doğrulaması, sahiplik atama ve eşleştirme işlemleri istemciye güvenmeden sunucu tarafında (Cloud Run Admin SDK) yapılır.
 
 ### 1.2 NFC Donanım & Test Stratejisi
 - **Prototip / Geliştirme:** Fiziksel etiket henüz mevcut olmadığı için geliştirme süreci uygulama içi **Debug NFC Simülatörü** ile başlayacak; test aşamasında ekonomik `NTAG215` etiketlerle doğrulanacak.

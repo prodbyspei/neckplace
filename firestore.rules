@@ -1,0 +1,546 @@
+rules_version = '2';
+
+// Assumed Data Model (synced with firebase-blueprint.json):
+// - /users/{userId}: uid (immutable), displayName (1..100), photoUrl (optional https URL), mood (enum), moodUpdatedAt (optional timestamp == request.time when changed), coupleId (immutable, server-managed), createdAt (== request.time), updatedAt (== request.time)
+// - /users_private/{userId}: uid (immutable), email (optional strict email), fcmToken (optional <= 512), locale ('tr'|'en'), biometricLockEnabled (bool), createdAt, updatedAt
+// - /necklaces/{necklaceId}: server-claimed authoritative fields; owner may edit nickname, lostModeEnabled, lostMessage, updatedAt only when status in ['ACTIVE', 'LOST']
+// - /couples/{coupleId}: memberIds (1..2 unique strings <= 128), status ('PENDING'|'ACTIVE'|'ARCHIVED'), anniversaryDate, firstMetDate, sharedTheme, streakCount (server-managed), totalScanCount (server-managed), createdAt, updatedAt
+// - /couples/{coupleId}/pulses/{pulseId}: senderUid, type, createdAt (== request.time), readAt (write-once == request.time by partner)
+// - /couples/{coupleId}/notes/{noteId}: metadata only (authorUid, title, mediaType, requireNfcReveal, server-only nfcUnlockedAt, createdAt, write-once openedAt); secret body/media in /payload/content
+// - /couples/{coupleId}/capsules/{capsuleId}: metadata only (creatorUid, title, unlockType, mutually exclusive unlockAt or unlockScanTarget, createdAt); secret body/media in /payload/content
+// - /couples/{coupleId}/timeline/{itemId}: authorUid, title (1..120), description (1..4000), mediaUrls (<= 10 validated https URLs), songUrl (optional https URL), tags (<= 10 strings 1..32), memoryDate, createdAt
+// - /couples/{coupleId}/wishes/{wishId}: addedByUid, title (1..150), notes (optional <= 1000), category (enum), completed (bool), createdAt, updatedAt
+// - /couples/{coupleId}/daily_answers/{answerId}: deterministic ID {questionId}_{authorUid}, authorUid, questionId (^[A-Za-z0-9_-]{1,64}$), answer (1..2000), createdAt
+//
+// Access Matrix & Architecture Note:
+// - Server-only authoritative operations (necklace claiming, scanCount/totalScanCount, pairing/status/memberIds/users.coupleId updates, ARCHIVED transitions, nfcUnlockedAt, streakCount, paired user deletion) execute via a trusted Admin SDK backend (e.g., Cloud Run on free Starter Tier, or Cloud Functions on Blaze). Clients cannot bypass these locks.
+// - Required client queries: /users -> get(partnerUid) or where('uid','==',uid); /necklaces -> where('ownerUid','==',uid); /couples -> where('memberIds','array-contains',uid); /daily_answers -> list where('authorUid','==',uid) and get('{questionId}_{partnerUid}') after submitting own answer; /notes & /capsules payload -> get('content') only (list denied).
+// - All couple subcollections strictly require status == 'ACTIVE' (archived or pending couples cannot read/write partner content).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidUrl(url) {
+      return url is string
+        && url.size() >= 10
+        && url.size() <= 2048
+        && url.matches("^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~:?#@!$&'()*+,;=%/-]*)?$");
+    }
+
+    function isValidOptionalUrl(data, key) {
+      return !(key in data) || isValidUrl(data[key]);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 320
+        && !email.matches(".*[.][.].*")
+        && email.matches("^[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?([.][A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*[.][A-Za-z]{2,}$");
+    }
+
+    function isValidOptionalTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    function isValidUrlList(urls) {
+      return urls is list
+        && urls.size() <= 10
+        && (urls.size() < 1 || isValidUrl(urls[0]))
+        && (urls.size() < 2 || isValidUrl(urls[1]))
+        && (urls.size() < 3 || isValidUrl(urls[2]))
+        && (urls.size() < 4 || isValidUrl(urls[3]))
+        && (urls.size() < 5 || isValidUrl(urls[4]))
+        && (urls.size() < 6 || isValidUrl(urls[5]))
+        && (urls.size() < 7 || isValidUrl(urls[6]))
+        && (urls.size() < 8 || isValidUrl(urls[7]))
+        && (urls.size() < 9 || isValidUrl(urls[8]))
+        && (urls.size() < 10 || isValidUrl(urls[9]));
+    }
+
+    function isValidTagList(tags) {
+      return tags is list
+        && tags.size() <= 10
+        && (tags.size() < 1 || isValidString(tags[0], 1, 32))
+        && (tags.size() < 2 || isValidString(tags[1], 1, 32))
+        && (tags.size() < 3 || isValidString(tags[2], 1, 32))
+        && (tags.size() < 4 || isValidString(tags[3], 1, 32))
+        && (tags.size() < 5 || isValidString(tags[4], 1, 32))
+        && (tags.size() < 6 || isValidString(tags[5], 1, 32))
+        && (tags.size() < 7 || isValidString(tags[6], 1, 32))
+        && (tags.size() < 8 || isValidString(tags[7], 1, 32))
+        && (tags.size() < 9 || isValidString(tags[8], 1, 32))
+        && (tags.size() < 10 || isValidString(tags[9], 1, 32));
+    }
+
+    function isValidMemberIds(ids) {
+      return ids is list
+        && ids.size() >= 1
+        && ids.size() <= 2
+        && ids.toSet().size() == ids.size()
+        && isValidString(ids[0], 1, 128)
+        && (ids.size() < 2 || isValidString(ids[1], 1, 128));
+    }
+
+    function isActiveCoupleMember(coupleId) {
+      return isAuthenticated()
+        && coupleId is string
+        && coupleId.size() >= 1
+        && coupleId.size() <= 128
+        && exists(/databases/$(database)/documents/couples/$(coupleId))
+        && get(/databases/$(database)/documents/couples/$(coupleId)).data.get('status', '') == 'ACTIVE'
+        && request.auth.uid in get(/databases/$(database)/documents/couples/$(coupleId)).data.get('memberIds', []);
+    }
+
+    function isPartnerInActiveCouple(coupleId, targetUserId) {
+      return isActiveCoupleMember(coupleId)
+        && targetUserId in get(/databases/$(database)/documents/couples/$(coupleId)).data.get('memberIds', []);
+    }
+
+    function isCapsuleUnlocked(coupleId, capsuleId) {
+      return exists(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId))
+        && (
+          (
+            get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.get('unlockType', '') == 'DATE'
+            && 'unlockAt' in get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data
+            && request.time >= get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.unlockAt
+          )
+          || (
+            get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.get('unlockType', '') == 'SCAN_COUNT'
+            && 'unlockScanTarget' in get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data
+            && get(/databases/$(database)/documents/couples/$(coupleId)).data.get('totalScanCount', 0) >= get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.unlockScanTarget
+          )
+        );
+    }
+
+    function isNotePayloadReadable(coupleId, noteId) {
+      return exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+        && (
+          get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('authorUid', '') == request.auth.uid
+          || get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('requireNfcReveal', true) == false
+          || 'nfcUnlockedAt' in get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data
+        );
+    }
+
+    function isValidNotePayloadMedia(coupleId, noteId, data) {
+      return exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+        && (
+          (get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') == 'TEXT'
+            && isValidString(data.body, 1, 4000))
+          || (get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') in ['PHOTO', 'AUDIO']
+            && isValidString(data.body, 0, 4000)
+            && 'mediaUrl' in data
+            && isValidUrl(data.mediaUrl))
+        );
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'mood', 'coupleId', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'displayName', 'photoUrl', 'mood', 'moodUpdatedAt', 'coupleId', 'createdAt', 'updatedAt'])
+        && isValidString(data.uid, 1, 128)
+        && isValidString(data.displayName, 1, 100)
+        && isValidOptionalUrl(data, 'photoUrl')
+        && data.mood in ['HAPPY', 'MISSING_YOU', 'HUG', 'TIRED', 'BUSY', 'LOVE', 'NONE']
+        && isValidOptionalTimestamp(data, 'moodUpdatedAt')
+        && isValidString(data.coupleId, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return hasRequiredFields(data, ['uid', 'locale', 'biometricLockEnabled', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'email', 'fcmToken', 'locale', 'biometricLockEnabled', 'createdAt', 'updatedAt'])
+        && isValidString(data.uid, 1, 128)
+        && (!('email' in data) || isValidEmail(data.email))
+        && isValidOptionalString(data, 'fcmToken', 512)
+        && data.locale in ['tr', 'en']
+        && data.biometricLockEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNecklaceOwnerUpdate(data) {
+      return hasRequiredFields(data, ['serialNo', 'chipType', 'modelCode', 'ownerUid', 'status', 'lostModeEnabled', 'scanCount', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['serialNo', 'chipType', 'modelCode', 'pairGroupId', 'ownerUid', 'status', 'nickname', 'lostModeEnabled', 'lostMessage', 'scanCount', 'firstClaimedAt', 'createdAt', 'updatedAt'])
+        && isValidString(data.serialNo, 1, 64)
+        && data.chipType in ['NTAG215', 'NTAG424_DNA', 'SIMULATOR']
+        && isValidString(data.modelCode, 1, 64)
+        && isValidOptionalString(data, 'pairGroupId', 64)
+        && isValidString(data.ownerUid, 1, 128)
+        && data.status in ['ACTIVE', 'LOST']
+        && isValidOptionalString(data, 'nickname', 60)
+        && data.lostModeEnabled is bool
+        && isValidOptionalString(data, 'lostMessage', 300)
+        && data.scanCount is int && data.scanCount >= 0
+        && isValidOptionalTimestamp(data, 'firstClaimedAt')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCouple(data) {
+      return hasRequiredFields(data, ['memberIds', 'status', 'sharedTheme', 'streakCount', 'totalScanCount', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['memberIds', 'status', 'anniversaryDate', 'firstMetDate', 'sharedTheme', 'streakCount', 'totalScanCount', 'createdAt', 'updatedAt'])
+        && isValidMemberIds(data.memberIds)
+        && data.status in ['PENDING', 'ACTIVE', 'ARCHIVED']
+        && isValidOptionalTimestamp(data, 'anniversaryDate')
+        && isValidOptionalTimestamp(data, 'firstMetDate')
+        && data.sharedTheme in ['OBSIDIAN_GOLD', 'SILVER_MOON', 'ROSE_QUARTZ']
+        && data.streakCount is int && data.streakCount >= 0
+        && data.totalScanCount is int && data.totalScanCount >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPulse(data) {
+      return hasRequiredFields(data, ['senderUid', 'type', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['senderUid', 'type', 'createdAt', 'readAt'])
+        && isValidString(data.senderUid, 1, 128)
+        && data.type in ['HEARTBEAT', 'MISS_YOU', 'HUG', 'THINKING']
+        && data.createdAt is timestamp
+        && isValidOptionalTimestamp(data, 'readAt');
+    }
+
+    function isValidNote(data) {
+      return hasRequiredFields(data, ['authorUid', 'mediaType', 'requireNfcReveal', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'title', 'mediaType', 'requireNfcReveal', 'nfcUnlockedAt', 'createdAt', 'openedAt'])
+        && isValidString(data.authorUid, 1, 128)
+        && isValidOptionalString(data, 'title', 120)
+        && data.mediaType in ['TEXT', 'PHOTO', 'AUDIO']
+        && data.requireNfcReveal is bool
+        && isValidOptionalTimestamp(data, 'nfcUnlockedAt')
+        && data.createdAt is timestamp
+        && isValidOptionalTimestamp(data, 'openedAt');
+    }
+
+    function isValidNotePayload(data) {
+      return hasRequiredFields(data, ['authorUid', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'body', 'mediaUrl', 'createdAt'])
+        && isValidString(data.authorUid, 1, 128)
+        && isValidString(data.body, 0, 4000)
+        && isValidOptionalUrl(data, 'mediaUrl')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCapsule(data) {
+      return hasRequiredFields(data, ['creatorUid', 'title', 'unlockType', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['creatorUid', 'title', 'unlockType', 'unlockAt', 'unlockScanTarget', 'createdAt'])
+        && isValidString(data.creatorUid, 1, 128)
+        && isValidString(data.title, 1, 120)
+        && data.unlockType in ['DATE', 'SCAN_COUNT']
+        && (
+          (data.unlockType == 'DATE'
+            && 'unlockAt' in data
+            && data.unlockAt is timestamp
+            && !('unlockScanTarget' in data))
+          || (data.unlockType == 'SCAN_COUNT'
+            && 'unlockScanTarget' in data
+            && data.unlockScanTarget is int
+            && data.unlockScanTarget >= 1
+            && data.unlockScanTarget <= 1000000
+            && !('unlockAt' in data))
+        )
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCapsulePayload(data) {
+      return hasRequiredFields(data, ['creatorUid', 'body', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['creatorUid', 'body', 'mediaUrl', 'createdAt'])
+        && isValidString(data.creatorUid, 1, 128)
+        && isValidString(data.body, 1, 4000)
+        && isValidOptionalUrl(data, 'mediaUrl')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTimelineItem(data) {
+      return hasRequiredFields(data, ['authorUid', 'title', 'description', 'memoryDate', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'title', 'description', 'mediaUrls', 'songUrl', 'tags', 'memoryDate', 'createdAt'])
+        && isValidString(data.authorUid, 1, 128)
+        && isValidString(data.title, 1, 120)
+        && isValidString(data.description, 1, 4000)
+        && (!('mediaUrls' in data) || isValidUrlList(data.mediaUrls))
+        && isValidOptionalUrl(data, 'songUrl')
+        && (!('tags' in data) || isValidTagList(data.tags))
+        && data.memoryDate is timestamp
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWishItem(data) {
+      return hasRequiredFields(data, ['addedByUid', 'title', 'category', 'completed', 'createdAt', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['addedByUid', 'title', 'notes', 'category', 'completed', 'createdAt', 'updatedAt'])
+        && isValidString(data.addedByUid, 1, 128)
+        && isValidString(data.title, 1, 150)
+        && isValidOptionalString(data, 'notes', 1000)
+        && data.category in ['TRAVEL', 'MOVIE', 'ACTIVITY', 'GIFT', 'OTHER']
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyAnswer(data) {
+      return hasRequiredFields(data, ['authorUid', 'questionId', 'answer', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['authorUid', 'questionId', 'answer', 'createdAt'])
+        && isValidString(data.authorUid, 1, 128)
+        && data.questionId is string && data.questionId.matches("^[A-Za-z0-9_-]{1,64}$")
+        && isValidString(data.answer, 1, 2000)
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId)
+        || (resource != null
+          && resource.data.get('coupleId', '') != ''
+          && isPartnerInActiveCouple(resource.data.coupleId, userId));
+      allow list: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.coupleId == ''
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (!('moodUpdatedAt' in request.resource.data) || request.resource.data.moodUpdatedAt == request.time)
+        && isValidUser(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid', 'coupleId', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mood', 'moodUpdatedAt'])
+          || request.resource.data.get('moodUpdatedAt', null) == request.time)
+        && isValidUser(request.resource.data);
+      allow delete: if isOwner(userId)
+        && resource != null
+        && resource.data.get('coupleId', '') == '';
+    }
+
+    match /users_private/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidUserPrivate(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidUserPrivate(request.resource.data);
+    }
+
+    match /necklaces/{necklaceId} {
+      allow get, list: if isAuthenticated() && resource.data.get('ownerUid', '') == request.auth.uid;
+      allow create, delete: if false;
+      allow update: if isAuthenticated()
+        && resource.data.get('ownerUid', '') == request.auth.uid
+        && resource.data.get('status', '') in ['ACTIVE', 'LOST']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname', 'lostModeEnabled', 'lostMessage', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidNecklaceOwnerUpdate(request.resource.data);
+    }
+
+    match /couples/{coupleId} {
+      allow get, list: if isAuthenticated() && request.auth.uid in resource.data.get('memberIds', []);
+      allow create: if isAuthenticated()
+        && coupleId == request.auth.uid
+        && coupleId.matches("^[A-Za-z0-9_-]{1,128}$")
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('coupleId', '') == ''
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.streakCount == 0
+        && request.resource.data.totalScanCount == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && isValidCouple(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.get('status', '') == 'ACTIVE'
+        && request.auth.uid in resource.data.get('memberIds', [])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['anniversaryDate', 'firstMetDate', 'sharedTheme', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && isValidCouple(request.resource.data);
+      allow delete: if false;
+
+      match /pulses/{pulseId} {
+        allow get, list: if isActiveCoupleMember(coupleId);
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && !('readAt' in request.resource.data)
+          && isValidPulse(request.resource.data);
+        allow update: if isActiveCoupleMember(coupleId)
+          && resource.data.senderUid != request.auth.uid
+          && !('readAt' in resource.data)
+          && ('readAt' in request.resource.data)
+          && request.resource.data.readAt == request.time
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && isValidPulse(request.resource.data);
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.senderUid == request.auth.uid;
+      }
+
+      match /notes/{noteId} {
+        allow get, list: if isActiveCoupleMember(coupleId);
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && !('openedAt' in request.resource.data)
+          && !('nfcUnlockedAt' in request.resource.data)
+          && isValidNote(request.resource.data);
+        allow update: if isActiveCoupleMember(coupleId)
+          && isValidNote(request.resource.data)
+          && (
+            (resource.data.authorUid == request.auth.uid
+              && !('openedAt' in resource.data)
+              && areImmutableFieldsUnchanged(['authorUid', 'mediaType', 'createdAt', 'openedAt', 'nfcUnlockedAt']))
+            || (resource.data.authorUid != request.auth.uid
+              && !('openedAt' in resource.data)
+              && (resource.data.get('requireNfcReveal', true) == false || 'nfcUnlockedAt' in resource.data)
+              && ('openedAt' in request.resource.data)
+              && request.resource.data.openedAt == request.time
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openedAt']))
+          );
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+
+        match /payload/{contentId} {
+          allow list: if false;
+          allow get: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && isNotePayloadReadable(coupleId, noteId);
+          allow create: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+            && get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('authorUid', '') == request.auth.uid
+            && request.resource.data.authorUid == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && isValidNotePayload(request.resource.data)
+            && isValidNotePayloadMedia(coupleId, noteId, request.resource.data);
+          allow update: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && resource.data.authorUid == request.auth.uid
+            && exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+            && !('openedAt' in get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data)
+            && areImmutableFieldsUnchanged(['authorUid', 'createdAt'])
+            && isValidNotePayload(request.resource.data)
+            && isValidNotePayloadMedia(coupleId, noteId, request.resource.data);
+          allow delete: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && resource.data.authorUid == request.auth.uid;
+        }
+      }
+
+      match /capsules/{capsuleId} {
+        allow get, list: if isActiveCoupleMember(coupleId);
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.creatorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && (request.resource.data.unlockType != 'DATE' || request.resource.data.unlockAt > request.time)
+          && isValidCapsule(request.resource.data);
+        allow update: if isActiveCoupleMember(coupleId)
+          && resource.data.creatorUid == request.auth.uid
+          && areImmutableFieldsUnchanged(['creatorUid', 'createdAt', 'unlockType', 'unlockAt', 'unlockScanTarget'])
+          && isValidCapsule(request.resource.data);
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.creatorUid == request.auth.uid;
+
+        match /payload/{contentId} {
+          allow list: if false;
+          allow get: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && (resource.data.creatorUid == request.auth.uid || isCapsuleUnlocked(coupleId, capsuleId));
+          allow create: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && exists(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId))
+            && get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.get('creatorUid', '') == request.auth.uid
+            && request.resource.data.creatorUid == request.auth.uid
+            && request.resource.data.createdAt == request.time
+            && isValidCapsulePayload(request.resource.data);
+          allow update: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && resource.data.creatorUid == request.auth.uid
+            && areImmutableFieldsUnchanged(['creatorUid', 'createdAt'])
+            && isValidCapsulePayload(request.resource.data);
+          allow delete: if isActiveCoupleMember(coupleId)
+            && contentId == 'content'
+            && resource.data.creatorUid == request.auth.uid;
+        }
+      }
+
+      match /timeline/{itemId} {
+        allow get, list: if isActiveCoupleMember(coupleId);
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && isValidTimelineItem(request.resource.data);
+        allow update: if isActiveCoupleMember(coupleId)
+          && resource.data.authorUid == request.auth.uid
+          && areImmutableFieldsUnchanged(['authorUid', 'createdAt'])
+          && isValidTimelineItem(request.resource.data);
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+      }
+
+      match /wishes/{wishId} {
+        allow get, list: if isActiveCoupleMember(coupleId);
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.addedByUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && isValidWishItem(request.resource.data);
+        allow update: if isActiveCoupleMember(coupleId)
+          && request.resource.data.updatedAt == request.time
+          && isValidWishItem(request.resource.data)
+          && (
+            (resource.data.addedByUid == request.auth.uid
+              && areImmutableFieldsUnchanged(['addedByUid', 'createdAt']))
+            || (resource.data.addedByUid != request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completed', 'updatedAt']))
+          );
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.addedByUid == request.auth.uid;
+      }
+
+      match /daily_answers/{answerId} {
+        allow get: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && (
+            resource.data.authorUid == request.auth.uid
+            || exists(/databases/$(database)/documents/couples/$(coupleId)/daily_answers/$(resource.data.questionId + '_' + request.auth.uid))
+          );
+        allow list: if isActiveCoupleMember(coupleId)
+          && resource.data.authorUid == request.auth.uid;
+        allow create: if isActiveCoupleMember(coupleId)
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.createdAt == request.time
+          && isValidDailyAnswer(request.resource.data)
+          && answerId == request.resource.data.questionId + '_' + request.auth.uid;
+        allow update: if isActiveCoupleMember(coupleId)
+          && resource.data.authorUid == request.auth.uid
+          && areImmutableFieldsUnchanged(['authorUid', 'questionId', 'createdAt'])
+          && isValidDailyAnswer(request.resource.data);
+        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
