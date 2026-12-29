@@ -52,10 +52,7 @@ class NfcReaderController {
                     runCatching { ndef.close() }
                 }
             }
-            val uriCandidates = message?.records
-                ?.mapNotNull { it.toUri()?.toString() }
-                .orEmpty()
-            NdefTagExtractor.extractNecklaceEvent(uriCandidates, uidHex)
+            NdefMessageParser.parseMessage(message, uidHex).event
         }.getOrElse { error ->
             NfcReadEvent.Error(error.message ?: "Etiket okunurken hata oluştu. Kolyeyi sabit tut.")
         }

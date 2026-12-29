@@ -55,6 +55,8 @@ import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 @Composable
 fun ScanScreen(
     onClose: () -> Unit,
+    initialEvent: NfcReadEvent? = null,
+    onConsumeInitialEvent: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -65,6 +67,16 @@ fun ScanScreen(
 
     var availability by remember { mutableStateOf(availabilityChecker.check()) }
     var lastEvent by remember { mutableStateOf<NfcReadEvent?>(null) }
+
+    LaunchedEffect(initialEvent) {
+        if (initialEvent != null) {
+            lastEvent = initialEvent
+            if (initialEvent is NfcReadEvent.Success) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            onConsumeInitialEvent()
+        }
+    }
 
     LaunchedEffect(readerController) {
         readerController.events.collect { event ->
