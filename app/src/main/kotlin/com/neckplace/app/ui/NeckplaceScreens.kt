@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MusicNote
@@ -49,7 +48,6 @@ import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
 import com.neckplace.core.ui.components.NeckplacePrimaryButton
-import com.neckplace.core.ui.components.NeckplaceSecondaryButton
 import com.neckplace.core.ui.components.PulseGlowRing
 import com.neckplace.core.ui.components.SectionOverlineLabel
 import com.neckplace.core.ui.theme.NeckplaceColors
@@ -669,66 +667,3 @@ private fun ToggleRow(
     }
 }
 
-@Composable
-fun ScanScreen(
-    onClose: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = "Kapat",
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Neckplace",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                SectionOverlineLabel(text = "NFC CONNECT")
-            }
-            Spacer(modifier = Modifier.size(48.dp))
-        }
-
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            PulseGlowRing(
-                size = 248.dp,
-                showPendantLineArt = true,
-            )
-            Spacer(modifier = Modifier.height(28.dp))
-            Text(
-                text = "Kolyeni telefona\nyaklaştır",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = "Telefonun üst arka kısmına 1–2 saniye dokundur",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(modifier = Modifier.height(20.dp))
-            MoodChip(label = "Taranmaya hazır (Gün 8'de donanım eklenecek)")
-        }
-
-        NeckplaceSecondaryButton(
-            text = "Geri Dön",
-            onClick = onClose,
-        )
-    }
-}
