@@ -104,7 +104,7 @@ flowchart LR
 ### Faz 0 — Planlama, Marka ve Temel Kurulum (Gün 1–5)
 - [x] **Gün 1 — Kapsam & Kararlar:** MVP (V1) ile ileri sürüm (V2) sınırlarını çiz; backend, çip tipi ve kolye modellerini kesinleştir. *(Tamamlandı — 29 Aralık 2026)*
 - [x] **Gün 2 — Kullanıcı Akışları:** İlk indirme, kolye okutma, kayıt, eşleşme, günlük kullanım ve kayıp kolye akış diyagramlarını çıkar. *(Tamamlandı — 29 Aralık 2026, `docs/USER_FLOWS.md`)*
-- [ ] **Gün 3 — Veri Modeli & Güvenlik Kuralları:** Tüm koleksiyon/tabloları ve "yalnızca eşleşmiş 2 kişi erişebilir" kurallarını dokümante et.
+- [x] **Gün 3 — Veri Modeli & Güvenlik Kuralları:** Tüm koleksiyon/tabloları ve "yalnızca eşleşmiş 2 kişi erişebilir" kurallarını dokümante et. *(Tamamlandı — 29 Aralık 2026, `docs/API_CONTRACT.md` & `firestore.rules`)*
 - [ ] **Gün 4 — Tasarım Sistemi & Ekran Wireframe'leri:** Neckplace renk paleti (koyu/açık + altın/gümüş/rose gold vurguları), tipografi ve ana ekran taslakları.
 - [ ] **Gün 5 — Android Proje İskeleti:** Repo kurulumu, Gradle Version Catalog, modül yapısı, Hilt, ktlint/detekt, Git branch stratejisi ve ilk GitHub Actions build'i.
 
