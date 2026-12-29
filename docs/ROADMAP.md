@@ -110,7 +110,7 @@ flowchart LR
 
 ### Faz 1 — Çekirdek Altyapı & NFC Motoru (Gün 6–12)
 - [x] **Gün 6 — `:core:ui` & Navigasyon:** Material 3 teması, ortak buton/kart bileşenleri, bottom navigation iskeleti ve geçiş animasyonları. *(Tamamlandı — 29 Aralık 2026, indirilebilir debug APK artifact eklendi)*
-- [ ] **Gün 7 — `:core:model` & Sözleşmeler:** Domain modelleri, `Result`/hata sınıfları ve repository arayüzleri.
+- [x] **Gün 7 — `:core:model` & Sözleşmeler:** Domain modelleri, `Result`/hata sınıfları ve repository arayüzleri. *(Tamamlandı — 29 Aralık 2026)*
 - [ ] **Gün 8 — `:core:nfc` Okuma Motoru:** `NfcAdapter`, `enableReaderMode`, Foreground Dispatch, cihazda NFC yok/kapalı durum ekranları.
 - [ ] **Gün 9 — App Links & Payload Parser:** `intent-filter`, `https://neckplace.app/t/...` URL ve NDEF çözümleyici, hatalı/yabancı etiket yönetimi.
 - [ ] **Gün 10 — Debug NFC Simülatörü:** Fiziksel etiket olmadan emülatörde sanal kolye okutma (geçerli, sahte, kayıtlı, eş kolye senaryoları) + gerçek etiket testi.
