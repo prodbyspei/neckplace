@@ -2,7 +2,14 @@
 
 **Neckplace**, markanın NFC çipli kolyelerini uygulamaya kaydeden, klon korumalı donanım doğrulaması sunan ve sevgililerin fiziksel bir takı üzerinden günlük duygusal bağ kurmasını sağlayan Android öncelikli mobil uygulamadır.
 
-> İlerleme Durumu: **Gün 5 / 45 tamamlandı — Faz 0 bitti!** (Sıradaki: Faz 1 — Çekirdek Altyapı & NFC Motoru)
+> İlerleme Durumu: **Gün 6 / 45 tamamlandı** (Faz 1 — Çekirdek Altyapı & NFC Motoru)
+
+## Telefonuna Kur (İndirilebilir Debug APK)
+
+Her push ve PR sonrasında GitHub Actions otomatik olarak kurulabilir bir debug **APK** üretir:
+1. GitHub'da **Actions → Android CI** sekmesine gir.
+2. Son yeşil çalıştırmayı aç ve **Artifacts → `neckplace-debug-apk`** dosyasını indir.
+3. Zip içindeki `app-debug.apk` dosyasını Android telefonunda kur ("Bilinmeyen kaynaklardan yükleme" izniyle).
 
 ## Kesinleşen Mimari ve Ürün Kararları
 

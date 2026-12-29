@@ -109,7 +109,7 @@ flowchart LR
 - [x] **Gün 5 — Android Proje İskeleti:** Repo kurulumu, Gradle Version Catalog, modül yapısı, Hilt, ktlint/detekt, Git branch stratejisi ve ilk GitHub Actions build'i. *(Tamamlandı — 29 Aralık 2026; ktlint/detekt Faz 1'de eklenebilir)*
 
 ### Faz 1 — Çekirdek Altyapı & NFC Motoru (Gün 6–12)
-- [ ] **Gün 6 — `:core:ui` & Navigasyon:** Material 3 teması, ortak buton/kart bileşenleri, bottom navigation iskeleti ve geçiş animasyonları.
+- [x] **Gün 6 — `:core:ui` & Navigasyon:** Material 3 teması, ortak buton/kart bileşenleri, bottom navigation iskeleti ve geçiş animasyonları. *(Tamamlandı — 29 Aralık 2026, indirilebilir debug APK artifact eklendi)*
 - [ ] **Gün 7 — `:core:model` & Sözleşmeler:** Domain modelleri, `Result`/hata sınıfları ve repository arayüzleri.
 - [ ] **Gün 8 — `:core:nfc` Okuma Motoru:** `NfcAdapter`, `enableReaderMode`, Foreground Dispatch, cihazda NFC yok/kapalı durum ekranları.
 - [ ] **Gün 9 — App Links & Payload Parser:** `intent-filter`, `https://neckplace.app/t/...` URL ve NDEF çözümleyici, hatalı/yabancı etiket yönetimi.
