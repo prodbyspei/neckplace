@@ -115,7 +115,7 @@ flowchart LR
 - [x] **Gün 9 — App Links & Payload Parser:** `intent-filter`, `https://neckplace.app/t/...` URL ve NDEF çözümleyici, hatalı/yabancı etiket yönetimi. *(Tamamlandı — 29 Aralık 2026)*
 - [x] **Gün 10 — Debug NFC Simülatörü:** Fiziksel etiket olmadan emülatörde sanal kolye okutma (geçerli, sahte, kayıtlı, eş kolye senaryoları) + gerçek etiket testi. *(Tamamlandı — 29 Aralık 2026; gerçek etiket testi etiket temin edilince yapılacak)*
 - [x] **Gün 11 — Dahili NFC Yazma/Provizyon Aracı:** Geliştirici ekranından test etiketlerine NDEF URI + AAR yazabilme ve okutma doğrulaması. *(Tamamlandı — 29 Aralık 2026)*
-- [ ] **Gün 12 — NFC Güvenlik Sözleşmesi:** UID/HMAC ve üretim için `NTAG 424 DNA` SUN doğrulama akışının istemci–sunucu arayüzünü tanımlama.
+- [x] **Gün 12 — NFC Güvenlik Sözleşmesi:** UID/HMAC ve üretim için `NTAG 424 DNA` SUN doğrulama akışının istemci–sunucu arayüzünü tanımlama. *(Tamamlandı — 29 Aralık 2026)*
 
 ### Faz 2 — Kimlik, Kolye Kaydı & Sahiplik (Gün 13–19)
 - [ ] **Gün 13 — Backend Kurulumu:** Seçilen backend ortamlarının (`dev`/`prod`) bağlanması, Auth ve veritabanı güvenlik kurallarının yüklenmesi.
