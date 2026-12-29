@@ -1,0 +1,734 @@
+package com.neckplace.app.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MailOutline
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Nfc
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.ui.components.CertificateHeroCard
+import com.neckplace.core.ui.components.MoodChip
+import com.neckplace.core.ui.components.NeckplaceMetalCard
+import com.neckplace.core.ui.components.NeckplacePrimaryButton
+import com.neckplace.core.ui.components.NeckplaceSecondaryButton
+import com.neckplace.core.ui.components.PulseGlowRing
+import com.neckplace.core.ui.components.SectionOverlineLabel
+import com.neckplace.core.ui.theme.NeckplaceColors
+import com.neckplace.core.ui.theme.NeckplaceThemeTokens
+
+@Composable
+fun HomeScreen(
+    onOpenScan: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    var pulseCount by rememberSaveable { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                SectionOverlineLabel(text = "NECKPLACE")
+                Text(
+                    text = "Biz",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            IconButton(onClick = onOpenScan) {
+                Icon(
+                    imageVector = Icons.Outlined.Nfc,
+                    contentDescription = "NFC Tara",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(28.dp))
+
+        Text(
+            text = "342 Gün",
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "Birlikte geçen zaman (örnek veri)",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        MoodChip(label = "Özledim")
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        PulseGlowRing(
+            size = 204.dp,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                pulseCount += 1
+            },
+        )
+        Text(
+            text = if (pulseCount == 0) {
+                "Kalp atışı göndermek için dokun"
+            } else {
+                "Kalp atışı gönderildi ($pulseCount)"
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NeckplaceMetalCard(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Son Bağlantı",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "12 dk önce",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "● Aktif",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = NeckplaceThemeTokens.extendedColors.success,
+                )
+            }
+            NeckplaceMetalCard(modifier = Modifier.weight(1f), accentBorder = true, onClick = onOpenScan) {
+                Text(
+                    text = "Bekleyen Not",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "1 Gizli Not",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "NFC ile aç →",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                SectionOverlineLabel(text = "GÜNÜN SORUSU")
+                Text(
+                    text = "Seri: 14",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "İlk buluşmamızda aklından geçen ilk şey neydi?",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "İkiniz de yanıtladığınızda cevaplar açılır.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+fun NecklaceScreen(
+    onOpenScan: () -> Unit,
+) {
+    var lostModeEnabled by rememberSaveable { mutableStateOf(false) }
+    val extended = NeckplaceThemeTokens.extendedColors
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                SectionOverlineLabel(text = "DİJİTAL SERTİFİKA")
+                Text(
+                    text = "Kolyem",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            IconButton(onClick = onOpenScan) {
+                Icon(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    contentDescription = "Kolye Tara",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        CertificateHeroCard(
+            title = "NECKPLACE OFFICIAL",
+            subtitle = "Silver Heart v1 · Prototip Görünümü",
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            CertificateRow("Model", "Silver Heart v1")
+            HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
+            CertificateRow("Seri Numarası", "NP-2026-000123")
+            HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
+            CertificateRow("Çip Türü", "NTAG 215 (Prototip)")
+            HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Orijinallik",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Verified,
+                        contentDescription = null,
+                        tint = extended.success,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Örnek Sertifika",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = extended.success,
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Kayıp Modu",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Bulan kişi güvenli iletişim mesajını görür",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = lostModeEnabled,
+                    onCheckedChange = { lostModeEnabled = it },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = NeckplaceColors.ObsidianBackground,
+                        checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    ),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
+        NeckplacePrimaryButton(
+            text = "Kolyeyi Tara (NFC)",
+            onClick = onOpenScan,
+        )
+    }
+}
+
+@Composable
+private fun CertificateRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+fun MemoriesScreen(
+    onOpenScan: () -> Unit,
+) {
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    val subTabs = listOf("Tünel", "Kapsüller", "İstekler")
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        SectionOverlineLabel(text = "ORTAK DÜNYA")
+        Text(
+            text = "Anılar",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            subTabs.forEachIndexed { index, title ->
+                val selected = selectedTab == index
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { selectedTab = index },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            NeckplaceThemeTokens.extendedColors.hairline
+                        },
+                    ),
+                ) {
+                    Text(
+                        text = title,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        when (selectedTab) {
+            0 -> {
+                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+                    SectionOverlineLabel(text = "14 EYLÜL 2026 · #SEYAHAT")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Kapadokya Gün Doğumu",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Örnek anı kartı — Faz 4'te gerçek fotoğraf, sesli not ve Firestore bağlantısı eklenecek.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Günün şarkısı hazır",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+            1 -> {
+                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), accentBorder = true) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Yıldönümü Kapsülü",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "14 Şubat 2027'de açılacak · 47 gün kaldı",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenScan) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.MailOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "NFC Kilitli Gizli Not",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Açmak için kolyeyi telefona yaklaştır →",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            else -> {
+                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+                    SectionOverlineLabel(text = "HAYAL PANOSU")
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Kuzey Işıklarını Birlikte İzle",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Kategori: Seyahat · Ortak hedef",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen(
+    selectedTheme: SharedTheme,
+    onSelectTheme: (SharedTheme) -> Unit,
+) {
+    var biometricEnabled by rememberSaveable { mutableStateOf(false) }
+    var hapticEnabled by rememberSaveable { mutableStateOf(true) }
+    val extended = NeckplaceThemeTokens.extendedColors
+    val scroll = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scroll)
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+    ) {
+        SectionOverlineLabel(text = "HESAP & TERCİHLER")
+        Text(
+            text = "Ayarlar",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        SectionOverlineLabel(text = "METALİK TEMA (CANLI ÖNİZLEME)")
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemePill("Gold", selectedTheme == SharedTheme.OBSIDIAN_GOLD, Modifier.weight(1f)) {
+                onSelectTheme(SharedTheme.OBSIDIAN_GOLD)
+            }
+            ThemePill("Silver", selectedTheme == SharedTheme.SILVER_MOON, Modifier.weight(1f)) {
+                onSelectTheme(SharedTheme.SILVER_MOON)
+            }
+            ThemePill("Rose", selectedTheme == SharedTheme.ROSE_QUARTZ, Modifier.weight(1f)) {
+                onSelectTheme(SharedTheme.ROSE_QUARTZ)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            ToggleRow(
+                title = "Kalp Atışı Titreşimi",
+                subtitle = "Pulse gönderiminde ve bildirimde dokunsal ritim",
+                checked = hapticEnabled,
+                onCheckedChange = { hapticEnabled = it },
+            )
+            HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
+            ToggleRow(
+                title = "Biyometrik Kilit",
+                subtitle = "Uygulama açılışında parmak izi / yüz doğrulama",
+                checked = biometricEnabled,
+                onCheckedChange = { biometricEnabled = it },
+            )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.NotificationsNone,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Ücretsiz Firebase Bağlantısı",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Proje: utopian-pipe-2tpdm · Firestore: neckplace-db (Faz 2'de aktif olacak)",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemePill(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        border = BorderStroke(
+            1.dp,
+            if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                NeckplaceThemeTokens.extendedColors.hairline
+            },
+        ),
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(vertical = 12.dp),
+            textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = NeckplaceColors.ObsidianBackground,
+                checkedTrackColor = MaterialTheme.colorScheme.primary,
+            ),
+        )
+    }
+}
+
+@Composable
+fun ScanScreen(
+    onClose: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 24.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = "Kapat",
+                    tint = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "Neckplace",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                SectionOverlineLabel(text = "NFC CONNECT")
+            }
+            Spacer(modifier = Modifier.size(48.dp))
+        }
+
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PulseGlowRing(
+                size = 248.dp,
+                showPendantLineArt = true,
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+            Text(
+                text = "Kolyeni telefona\nyaklaştır",
+                style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Telefonun üst arka kısmına 1–2 saniye dokundur",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            MoodChip(label = "Taranmaya hazır (Gün 8'de donanım eklenecek)")
+        }
+
+        NeckplaceSecondaryButton(
+            text = "Geri Dön",
+            onClick = onClose,
+        )
+    }
+}

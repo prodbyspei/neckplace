@@ -65,7 +65,7 @@ Tüm temalar `Couple.sharedTheme` enum değerleriyle birebir eşleşir ve koyu z
 | `bodyLarge` | Sans | `16sp / 24sp` | Regular | `0.15sp` | Ana gövde metni, gizli notlar |
 | `bodyMedium` | Sans | `14sp / 20sp` | Regular | `0.2sp` | Liste alt başlığı, sertifika satırı |
 | `labelLarge` | Sans | `14sp / 20sp` | Medium | `0.6sp` | Birincil buton metni |
-| `labelSmall` | Sans | `11sp / 14sp` | Medium | `1.2sp` | Üst büyük harf etiket (`NECKLACE`) |
+| `labelSmall` | Sans | `11sp / 14sp` | Medium | `1.2sp` | Üst büyük harf etiket (`NECKPLACE`) |
 
 ---
 
@@ -110,7 +110,7 @@ Tüm temalar `Couple.sharedTheme` enum değerleriyle birebir eşleşir ve koyu z
 ### 6.1 Biz (Ana Dashboard)
 ```text
 +--------------------------------------+
-| NECKLACE                             |
+| NECKPLACE                             |
 | Biz                         [Bell]   |
 +--------------------------------------+
 |                                      |
@@ -168,7 +168,7 @@ Tüm temalar `Couple.sharedTheme` enum değerleriyle birebir eşleşir ve koyu z
 +--------------------------------------+
 | +----------------------------------+ |
 | |        [Kolye Silueti]           | |  <- CertificateHeroCard
-| |      NECKLACE OFFICIAL           | |
+| |      NECKPLACE OFFICIAL           | |
 | +----------------------------------+ |
 |                                      |
 | Model                Silver Heart v1 |
