@@ -47,6 +47,7 @@ import com.neckplace.core.nfc.NfcAvailability
 import com.neckplace.core.nfc.NfcAvailabilityChecker
 import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.nfc.NfcReaderController
+import com.neckplace.core.nfc.NfcWriteResult
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
 import com.neckplace.core.ui.components.NeckplacePrimaryButton
@@ -71,10 +72,13 @@ fun ScanScreen(
 
     var availability by remember { mutableStateOf(availabilityChecker.check()) }
     var lastEvent by remember { mutableStateOf<NfcReadEvent?>(null) }
+    var lastWriteResult by remember { mutableStateOf<NfcWriteResult?>(null) }
+    var armedWriteSerial by remember { mutableStateOf<String?>(null) }
     var simulatedActionLabel by remember { mutableStateOf<String?>(null) }
     var showSimulator by remember { mutableStateOf(false) }
 
     fun handleEvent(event: NfcReadEvent, simLabel: String? = null) {
+        lastWriteResult = null
         lastEvent = event
         simulatedActionLabel = simLabel
         if (event is NfcReadEvent.Success) {
@@ -92,6 +96,17 @@ fun ScanScreen(
     LaunchedEffect(readerController) {
         readerController.events.collect { event ->
             handleEvent(event)
+        }
+    }
+
+    LaunchedEffect(readerController) {
+        readerController.writeResults.collect { result ->
+            armedWriteSerial = null
+            lastEvent = null
+            lastWriteResult = result
+            if (result is NfcWriteResult.Success) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
         }
     }
 
@@ -121,6 +136,7 @@ fun ScanScreen(
         }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            readerController.cancelWrite()
             if (activity != null) readerController.stop(activity)
         }
     }
@@ -129,6 +145,12 @@ fun ScanScreen(
         DebugNfcSimulatorSheet(
             onDismiss = { showSimulator = false },
             onSimulateEvent = { event, label -> handleEvent(event, simLabel = label) },
+            onArmTagWrite = { serialNo ->
+                lastEvent = null
+                lastWriteResult = null
+                armedWriteSerial = serialNo
+                readerController.armWriteOnce(serialNo)
+            },
         )
     }
 
@@ -158,7 +180,9 @@ fun ScanScreen(
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
-                SectionOverlineLabel(text = "NFC CONNECT")
+                SectionOverlineLabel(
+                    text = if (armedWriteSerial != null) "NFC PROVİZYON" else "NFC CONNECT",
+                )
             }
             if (BuildConfig.DEBUG) {
                 IconButton(onClick = { showSimulator = true }) {
@@ -187,22 +211,38 @@ fun ScanScreen(
                     )
                     Spacer(modifier = Modifier.height(22.dp))
                     Text(
-                        text = "Kolyeni telefona\nyaklaştır",
+                        text = if (armedWriteSerial != null) {
+                            "Boş etiketi\ntelefona yaklaştır"
+                        } else {
+                            "Kolyeni telefona\nyaklaştır"
+                        },
                         style = MaterialTheme.typography.headlineLarge,
                         color = MaterialTheme.colorScheme.onBackground,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Telefonun üst arka kısmına 1–2 saniye dokundur",
+                        text = if (armedWriteSerial != null) {
+                            "Seri No ($armedWriteSerial) + AAR etikete yazılıp doğrulanacak"
+                        } else {
+                            "Telefonun üst arka kısmına 1–2 saniye dokundur"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     MoodChip(
-                        label = "Taranmaya hazır",
-                        dotColor = NeckplaceThemeTokens.extendedColors.success,
+                        label = if (armedWriteSerial != null) {
+                            "Yazma modu aktif"
+                        } else {
+                            "Taranmaya hazır"
+                        },
+                        dotColor = if (armedWriteSerial != null) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            NeckplaceThemeTokens.extendedColors.success
+                        },
                     )
                 }
 
@@ -262,6 +302,11 @@ fun ScanScreen(
                 }
             }
 
+            lastWriteResult?.let { result ->
+                Spacer(modifier = Modifier.height(18.dp))
+                WriteResultCard(result = result)
+            }
+
             lastEvent?.let { event ->
                 Spacer(modifier = Modifier.height(18.dp))
                 ScanEventCard(
@@ -275,9 +320,17 @@ fun ScanScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (BuildConfig.DEBUG) {
+            if (armedWriteSerial != null) {
                 NeckplacePrimaryButton(
-                    text = "Debug NFC Simülatörünü Aç",
+                    text = "Yazma Modunu İptal Et",
+                    onClick = {
+                        readerController.cancelWrite()
+                        armedWriteSerial = null
+                    },
+                )
+            } else if (BuildConfig.DEBUG) {
+                NeckplacePrimaryButton(
+                    text = "Debug NFC Simülatörü & Yazıcı",
                     onClick = { showSimulator = true },
                 )
             }
@@ -286,6 +339,94 @@ fun ScanScreen(
                 onClick = onClose,
             )
         }
+    }
+}
+
+@Composable
+private fun WriteResultCard(result: NfcWriteResult) {
+    val extended = NeckplaceThemeTokens.extendedColors
+    when (result) {
+        is NfcWriteResult.Success -> {
+            NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), accentBorder = true) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Outlined.Verified,
+                        contentDescription = null,
+                        tint = extended.success,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (result.verified) {
+                            "Yazıldı ve Doğrulandı"
+                        } else {
+                            "Etikete Yazıldı"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = extended.success,
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "${result.serialNo} · ${result.bytesWritten} bayt yazıldı",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                result.uidHex?.let {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "UID: $it",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        is NfcWriteResult.ReadOnly -> WriteErrorCard(
+            title = "Etiket Salt Okunur",
+            message = "Bu NFC etiketi kilitli olduğu için üzerine yazılamadı.",
+        )
+
+        is NfcWriteResult.InsufficientCapacity -> WriteErrorCard(
+            title = "Kapasite Yetersiz",
+            message = "${result.requiredBytes} bayt gerekiyor ancak etiket maksimum ${result.maxBytes} bayt destekliyor.",
+        )
+
+        is NfcWriteResult.VerificationFailed -> WriteErrorCard(
+            title = "Doğrulama Başarısız",
+            message = result.reason,
+        )
+
+        is NfcWriteResult.UnsupportedTag -> WriteErrorCard(
+            title = "Desteklenmeyen Etiket",
+            message = "Bu etiket NDEF biçimini desteklemiyor.",
+        )
+
+        is NfcWriteResult.Error -> WriteErrorCard(
+            title = "Yazma Hatası",
+            message = result.message,
+        )
+    }
+}
+
+@Composable
+private fun WriteErrorCard(
+    title: String,
+    message: String,
+) {
+    NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = NeckplaceColors.ErrorCrimson,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

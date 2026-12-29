@@ -28,9 +28,11 @@ import com.neckplace.core.nfc.DebugNfcScenario
 import com.neckplace.core.nfc.DebugNfcScenarios
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NdefTagExtractor
+import com.neckplace.core.nfc.NfcProvisionSpec
 import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.ui.components.NeckplaceMetalCard
 import com.neckplace.core.ui.components.NeckplacePrimaryButton
+import com.neckplace.core.ui.components.NeckplaceSecondaryButton
 import com.neckplace.core.ui.components.SectionOverlineLabel
 import com.neckplace.core.ui.theme.NeckplaceColors
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
@@ -40,11 +42,14 @@ import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 fun DebugNfcSimulatorSheet(
     onDismiss: () -> Unit,
     onSimulateEvent: (NfcReadEvent, String?) -> Unit,
+    onArmTagWrite: (String) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var customUrl by rememberSaveable {
         mutableStateOf("${NdefMessageParser.TAG_URL_PREFIX}NP-CUSTOM-001")
     }
+    var provisionSerial by rememberSaveable { mutableStateOf("NP-TEST-000101") }
+    var provisionError by rememberSaveable { mutableStateOf<String?>(null) }
     val extended = NeckplaceThemeTokens.extendedColors
 
     ModalBottomSheet(
@@ -63,17 +68,60 @@ fun DebugNfcSimulatorSheet(
         ) {
             SectionOverlineLabel(text = "Yalnızca DEBUG derlemesi")
             Text(
-                text = "NFC Simülatörü",
+                text = "NFC Simülatörü & Yazıcı",
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = "Fiziksel kolye olmadan bir senaryoya dokun; gerçek NFC ayrıştırıcıdan geçirip sonucu anında gör.",
+                text = "Fiziksel kolye olmadan bir senaryoya dokun veya boş bir NTAG215 etikete Neckplace bağlantısı + AAR yaz.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(modifier = Modifier.height(4.dp))
+            SectionOverlineLabel(text = "Test Etiketi Yaz (Provizyon)")
+            OutlinedTextField(
+                value = provisionSerial,
+                onValueChange = {
+                    provisionSerial = it
+                    provisionError = null
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                isError = provisionError != null,
+                label = { Text("Kolye Seri No") },
+                supportingText = {
+                    val errorText = provisionError
+                    if (errorText != null) {
+                        Text(errorText, color = NeckplaceColors.ErrorCrimson)
+                    } else {
+                        Text("${NdefMessageParser.TAG_URL_PREFIX}${provisionSerial.trim()} + AAR")
+                    }
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = extended.hairline,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary,
+                    unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+            )
+            NeckplacePrimaryButton(
+                text = "Etikete Yazma Modunu Başlat",
+                onClick = {
+                    val validation = NfcProvisionSpec.buildTagUrl(provisionSerial)
+                    if (validation.isSuccess) {
+                        onArmTagWrite(provisionSerial.trim())
+                        onDismiss()
+                    } else {
+                        provisionError = validation.exceptionOrNull()?.message
+                    }
+                },
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            SectionOverlineLabel(text = "Simülasyon Senaryoları")
 
             DebugNfcScenarios.all.forEach { scenario ->
                 SimulatorScenarioRow(
@@ -105,16 +153,17 @@ fun DebugNfcSimulatorSheet(
                     unfocusedLabelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 ),
             )
-            NeckplacePrimaryButton(
+            NeckplaceSecondaryButton(
                 text = "Özel URL Okut",
-                enabled = customUrl.isNotBlank(),
                 onClick = {
-                    val event = NdefTagExtractor.extractNecklaceEvent(
-                        uriCandidates = listOf(customUrl.trim()),
-                        uidHex = "04C05700000001",
-                    )
-                    onSimulateEvent(event, "CUSTOM_URL")
-                    onDismiss()
+                    if (customUrl.isNotBlank()) {
+                        val event = NdefTagExtractor.extractNecklaceEvent(
+                            uriCandidates = listOf(customUrl.trim()),
+                            uidHex = "04C05700000001",
+                        )
+                        onSimulateEvent(event, "CUSTOM_URL")
+                        onDismiss()
+                    }
                 },
             )
         }
