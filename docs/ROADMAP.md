@@ -121,7 +121,7 @@ flowchart LR
 - [x] **Gün 13 — Backend Kurulumu:** Seçilen backend ortamlarının (`dev`/`prod`) bağlanması, Auth ve veritabanı güvenlik kurallarının yüklenmesi. *(Tamamlandı — 30 Aralık 2026, Firebase BoM `33.7.0` + `neckplace-db` + safe `LOCAL_PREVIEW` fallback)*
 - [x] **Gün 14 — Onboarding & Auth:** Karşılama ekranları, E-posta / Google ile giriş, kayıt ve oturum yönetimi. *(Tamamlandı — 30 Aralık 2026, Splash + 3 slaytlık Onboarding + Credential Manager Google Sign-In + `FirebaseAuthRepository` + giriş sonrası bekleyen NFC yönlendirme)*
 - [x] **Gün 15 — Profil Yönetimi:** Takma ad, profil fotoğrafı yükleme/sıkıştırma ve temel hesap ayarları. *(Tamamlandı — 30 Aralık 2026, monogram + opsiyonel HTTPS avatar, TR/EN dil, ruh hali, `/users` + `/users_private` atomic WriteBatch senkronu)*
-- [ ] **Gün 16 — Kolye Kayıt Sihirbazı:** Animasyonlu "Kolyeni telefona yaklaştır" ekranı, titreşim ve anlık tarama geri bildirimi.
+- [x] **Gün 16 — Kolye Kayıt Sihirbazı:** Animasyonlu "Kolyeni telefona yaklaştır" ekranı, titreşim ve anlık tarama geri bildirimi. *(Tamamlandı — 30 Aralık 2026, çok adımlı `NecklaceClaimWizardSheet`, NTAG213/215/216/424, tekli ve çift seti `pairGroupId` desteği)*
 - [ ] **Gün 17 — Doğrulama & Sahiplik Atama:** Sunucu taraflı kolye doğrulama (`boş`, `sana ait`, `başkasına kayıtlı`, `geçersiz/sahte`).
 - [ ] **Gün 18 — Dijital Sertifika & "Kolyem":** Kolye modeli, seri numarası, üretim/kayıt tarihi, toplam okutma sayısı, hediye notu ve bakım rehberi ekranı.
 - [ ] **Gün 19 — Kayıp / Çalıntı Modu & Devir:** Kolyeyi dondurma, bulan kişinin görebileceği güvenli "Lost & Found" mesajı ve hediye/sıfırlama akışı.
