@@ -63,6 +63,7 @@ fun TimelineSection(
     items: List<TimelineMemory>,
     currentUid: String,
     partnerDisplayName: String?,
+    offlineCacheStatusLabel: String? = null,
     onCreateMemory: () -> Unit,
     onDeleteMemory: (TimelineMemory) -> Unit,
     onMemoryClick: (TimelineMemory) -> Unit = {},
@@ -90,9 +91,18 @@ fun TimelineSection(
         ) {
             SectionOverlineLabel(text = "ORTAK ANILAR")
             Text(
-                text = "${filteredItems.size} anı",
+                text = buildString {
+                    append("${filteredItems.size} anı")
+                    if (!offlineCacheStatusLabel.isNullOrBlank()) {
+                        append(" · $offlineCacheStatusLabel")
+                    }
+                },
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (!offlineCacheStatusLabel.isNullOrBlank()) {
+                    extended.success
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
             )
         }
 

@@ -55,4 +55,10 @@ abstract class DatabaseBindingsModule {
     abstract fun bindLocalSessionPreferences(
         impl: SharedPrefsLocalSessionPreferences,
     ): LocalSessionPreferences
+
+    @Binds
+    @Singleton
+    abstract fun bindTimelineOfflineCache(
+        impl: SqliteTimelineOfflineCache,
+    ): TimelineOfflineCache
 }
