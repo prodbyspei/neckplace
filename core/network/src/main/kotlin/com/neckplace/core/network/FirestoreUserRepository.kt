@@ -171,6 +171,35 @@ class FirestoreUserRepository @Inject constructor(
         }
     }
 
+    suspend fun updateFcmToken(
+        uid: String,
+        rawToken: String,
+    ): NecklaceResult<Unit> {
+        val cleanToken = NotificationContract.sanitizeFcmToken(rawToken)
+            ?: return NecklaceResult.Failure(
+                NecklaceError.InvalidRequest("Geçersiz bildirim anahtarı (FCM token)."),
+            )
+        val db = firebaseRuntime.firestore
+        if (db == null || uid.isBlank() || uid == "debug-preview-user") {
+            return NecklaceResult.Success(Unit)
+        }
+        return try {
+            db.collection(COLLECTION_USERS_PRIVATE)
+                .document(uid)
+                .update(NotificationContract.buildFcmTokenUpdate(cleanToken, FieldValue.serverTimestamp()))
+                .await()
+            NecklaceResult.Success(Unit)
+        } catch (t: FirebaseFirestoreException) {
+            if (t.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                NecklaceResult.Success(Unit)
+            } else {
+                NecklaceResult.Failure(t.toFirestoreError())
+            }
+        } catch (t: Throwable) {
+            NecklaceResult.Failure(t.toFirestoreError())
+        }
+    }
+
     private fun Throwable.toFirestoreError(): NecklaceError = when (this) {
         is FirebaseFirestoreException -> when (code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
