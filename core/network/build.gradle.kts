@@ -11,6 +11,23 @@ android {
 
     defaultConfig {
         minSdk = 26
+        buildConfigField("String", "FIRESTORE_DATABASE_ID", "\"neckplace-db\"")
+        buildConfigField("String", "FIREBASE_REGION", "\"europe-west2\"")
+    }
+
+    buildTypes {
+        debug {
+            buildConfigField("String", "ENVIRONMENT_NAME", "\"dev\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://neckplace-api-dev.local\"")
+        }
+        release {
+            buildConfigField("String", "ENVIRONMENT_NAME", "\"prod\"")
+            buildConfigField("String", "API_BASE_URL", "\"https://neckplace-api.neckplace.app\"")
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {
@@ -25,6 +42,10 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)

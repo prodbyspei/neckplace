@@ -118,7 +118,7 @@ flowchart LR
 - [x] **Gün 12 — NFC Güvenlik Sözleşmesi:** UID/HMAC ve üretim için `NTAG 424 DNA` SUN doğrulama akışının istemci–sunucu arayüzünü tanımlama. *(Tamamlandı — 29 Aralık 2026)*
 
 ### Faz 2 — Kimlik, Kolye Kaydı & Sahiplik (Gün 13–19)
-- [ ] **Gün 13 — Backend Kurulumu:** Seçilen backend ortamlarının (`dev`/`prod`) bağlanması, Auth ve veritabanı güvenlik kurallarının yüklenmesi.
+- [x] **Gün 13 — Backend Kurulumu:** Seçilen backend ortamlarının (`dev`/`prod`) bağlanması, Auth ve veritabanı güvenlik kurallarının yüklenmesi. *(Tamamlandı — 30 Aralık 2026, Firebase BoM `33.7.0` + `neckplace-db` + safe `LOCAL_PREVIEW` fallback)*
 - [ ] **Gün 14 — Onboarding & Auth:** Karşılama ekranları, E-posta / Google ile giriş, kayıt ve oturum yönetimi.
 - [ ] **Gün 15 — Profil Yönetimi:** Takma ad, profil fotoğrafı yükleme/sıkıştırma ve temel hesap ayarları.
 - [ ] **Gün 16 — Kolye Kayıt Sihirbazı:** Animasyonlu "Kolyeni telefona yaklaştır" ekranı, titreşim ve anlık tarama geri bildirimi.
