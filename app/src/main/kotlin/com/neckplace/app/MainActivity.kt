@@ -54,8 +54,11 @@ import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
 import com.neckplace.app.ui.OnboardingAuthScreen
+import android.widget.Toast
+import com.neckplace.app.ui.PairRitualSheet
 import com.neckplace.app.ui.PairingBottomSheet
 import com.neckplace.app.ui.ProfileSetupScreen
+import com.neckplace.app.ui.RelationshipDatesSheet
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.displayLabelTr
@@ -71,12 +74,15 @@ import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunPairingFactory
 import com.neckplace.core.network.CloudRunVerificationFactory
+import com.neckplace.core.network.CoupleDocumentMapper
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
+import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.network.PairingCodePolicy
 import com.neckplace.core.network.PairingService
+import com.neckplace.core.network.RelationshipDates
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
@@ -121,6 +127,9 @@ class MainActivity : ComponentActivity() {
     lateinit var necklaceRepository: FirestoreNecklaceRepository
 
     @Inject
+    lateinit var coupleRepository: FirestoreCoupleRepository
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -152,6 +161,7 @@ class MainActivity : ComponentActivity() {
             var profilePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
             var profileMoodName by rememberSaveable { mutableStateOf(Mood.HAPPY.name) }
             var profileLocaleCode by rememberSaveable { mutableStateOf(AppLocale.TR.code) }
+            var profileCoupleId by rememberSaveable { mutableStateOf("") }
             var isSavingProfile by rememberSaveable { mutableStateOf(false) }
             var profileErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
             var necklaceErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
@@ -163,6 +173,12 @@ class MainActivity : ComponentActivity() {
             val activePairingService: PairingService = remember(activeOwnerUid) {
                 if (BuildConfig.DEBUG) DebugLocalPairingService(activeOwnerUid) else cloudRunPairingService
             }
+            val localCouple by coupleRepository.localCouple.collectAsState(initial = null)
+            val activeCoupleId = localCouple?.coupleId?.takeIf { it.isNotBlank() } ?: profileCoupleId
+            val observedCouple by coupleRepository
+                .observeActiveCouple(activeCoupleId)
+                .collectAsState(initial = localCouple)
+            val relationshipDates by coupleRepository.localDates.collectAsState(initial = RelationshipDates())
             val observedNecklaces by necklaceRepository
                 .observeMyNecklaces(activeOwnerUid)
                 .collectAsState(initial = emptyList())
@@ -187,6 +203,12 @@ class MainActivity : ComponentActivity() {
             val profileMood = Mood.entries.firstOrNull { it.name == profileMoodName } ?: Mood.HAPPY
             val profileLocale = AppLocale.fromCode(profileLocaleCode)
 
+            LaunchedEffect(observedCouple?.coupleId, observedCouple?.sharedTheme) {
+                observedCouple?.sharedTheme?.let { coupleTheme ->
+                    activeTheme = coupleTheme
+                }
+            }
+
             LaunchedEffect(Unit) {
                 hasCompletedOnboarding = sessionPreferences.hasCompletedOnboarding()
                 restorePendingNfcPayloadIfNeeded()
@@ -199,6 +221,7 @@ class MainActivity : ComponentActivity() {
                 if (user == null) {
                     needsInitialProfileSetup = false
                     hasRemoteProfileDoc = false
+                    profileCoupleId = ""
                     profileErrorMessage = null
                     return@LaunchedEffect
                 }
@@ -217,8 +240,10 @@ class MainActivity : ComponentActivity() {
                             profileDisplayName = remoteProfile.displayName
                             profilePhotoUrl = remoteProfile.photoUrl
                             profileMoodName = remoteProfile.mood.name
+                            profileCoupleId = remoteProfile.coupleId
                         } else {
                             hasRemoteProfileDoc = false
+                            profileCoupleId = ""
                             needsInitialProfileSetup = userRepository.isRemoteAvailable
                         }
                     }
@@ -387,6 +412,8 @@ class MainActivity : ComponentActivity() {
                                         isDebugPreviewActive = false
                                         authErrorMessage = null
                                         profileErrorMessage = null
+                                        profileCoupleId = ""
+                                        coupleRepository.recordLocalCouple(null)
                                         lifecycleScope.launch {
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -431,6 +458,41 @@ class MainActivity : ComponentActivity() {
                                     pairingService = activePairingService,
                                     pendingPairCode = pendingPairCode,
                                     onConsumePairCode = { incomingPairCode.value = null },
+                                    activeCouple = observedCouple,
+                                    relationshipDates = relationshipDates,
+                                    onCouplePaired = { couple ->
+                                        coupleRepository.recordLocalCouple(couple)
+                                        activeTheme = couple.sharedTheme
+                                    },
+                                    onPairRitualCompleted = { couple, theme, dates ->
+                                        coupleRepository.recordLocalCouple(couple.copy(sharedTheme = theme))
+                                        activeTheme = theme
+                                        lifecycleScope.launch {
+                                            val res = coupleRepository.updateCouplePreferences(
+                                                coupleId = couple.coupleId,
+                                                sharedTheme = theme,
+                                                anniversaryDateEpochMillis = dates.anniversaryDateEpochMillis,
+                                                firstMetDateEpochMillis = dates.firstMetDateEpochMillis,
+                                            )
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    onSaveRelationshipDates = { theme, dates ->
+                                        activeTheme = theme
+                                        lifecycleScope.launch {
+                                            val res = coupleRepository.updateCouplePreferences(
+                                                coupleId = observedCouple?.coupleId,
+                                                sharedTheme = theme,
+                                                anniversaryDateEpochMillis = dates.anniversaryDateEpochMillis,
+                                                firstMetDateEpochMillis = dates.firstMetDateEpochMillis,
+                                            )
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
                                 )
                             }
                         }
@@ -524,6 +586,11 @@ private fun NeckplaceAppShell(
     pairingService: PairingService,
     pendingPairCode: String?,
     onConsumePairCode: () -> Unit,
+    activeCouple: Couple?,
+    relationshipDates: RelationshipDates,
+    onCouplePaired: (Couple) -> Unit,
+    onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
+    onSaveRelationshipDates: (SharedTheme, RelationshipDates) -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -537,7 +604,32 @@ private fun NeckplaceAppShell(
     val showBottomBar = currentRoute != NeckplaceRoutes.SCAN && currentRoute != NeckplaceRoutes.PROFILE
     val extended = NeckplaceThemeTokens.extendedColors
     var showPairingSheet by rememberSaveable { mutableStateOf(false) }
-    var activeCouple by remember { mutableStateOf<Couple?>(null) }
+    var showDatesSheet by rememberSaveable { mutableStateOf(false) }
+    var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
+    var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val annivMillis = relationshipDates.anniversaryDateEpochMillis
+    val metMillis = relationshipDates.firstMetDateEpochMillis
+    val startEpoch = annivMillis ?: metMillis
+    val isPaired = activeCouple != null
+    val daysTogetherLabel = when {
+        startEpoch != null -> "${CoupleDocumentMapper.daysTogetherSince(startEpoch)} Gün"
+        isPaired -> "Tarih Ekle"
+        else -> "342 Gün"
+    }
+    val daysTogetherSubtitle = when {
+        annivMillis != null -> "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)}"
+        metMillis != null -> "Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
+        isPaired -> "Özel gününüzü ve ortak temanızı belirlemek için dokun"
+        else -> "Birlikte geçen zaman (örnek veri · düzenlemek için dokun)"
+    }
+    val datesSummaryLabel = when {
+        annivMillis != null && metMillis != null ->
+            "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)} · Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
+        annivMillis != null -> "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)}"
+        metMillis != null -> "Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
+        else -> "Yıldönümü ve tanışma tarihi ekle"
+    }
 
     val openScan = {
         navController.navigate(NeckplaceRoutes.SCAN) {
@@ -568,12 +660,40 @@ private fun NeckplaceAppShell(
             initialInviteCode = pendingPairCode,
             isDebugPreview = BuildConfig.DEBUG,
             onPaired = { couple ->
-                activeCouple = couple
+                onCouplePaired(couple)
                 onConsumePairCode()
             },
             onDismiss = {
                 showPairingSheet = false
                 onConsumePairCode()
+            },
+        )
+    }
+
+    if (showDatesSheet) {
+        RelationshipDatesSheet(
+            initialTheme = activeTheme,
+            initialDates = relationshipDates,
+            onSave = onSaveRelationshipDates,
+            onDismiss = { showDatesSheet = false },
+        )
+    }
+
+    val activeRitualSerial = pairRitualSerial
+    val activeRitualRawUrl = pairRitualRawUrl
+    if (activeRitualSerial != null && activeRitualRawUrl != null) {
+        PairRitualSheet(
+            serialNo = activeRitualSerial,
+            rawUrl = activeRitualRawUrl,
+            pairingService = pairingService,
+            initialTheme = activeTheme,
+            initialDates = relationshipDates,
+            onCompleted = { couple, theme, dates ->
+                onPairRitualCompleted(couple, theme, dates)
+            },
+            onDismiss = {
+                pairRitualSerial = null
+                pairRitualRawUrl = null
             },
         )
     }
@@ -642,8 +762,11 @@ private fun NeckplaceAppShell(
                             launchSingleTop = true
                         }
                     },
-                    isPaired = activeCouple != null,
+                    isPaired = isPaired,
                     onOpenPairing = { showPairingSheet = true },
+                    daysTogetherLabel = daysTogetherLabel,
+                    daysTogetherSubtitle = daysTogetherSubtitle,
+                    onEditDates = { showDatesSheet = true },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
@@ -671,6 +794,8 @@ private fun NeckplaceAppShell(
                             launchSingleTop = true
                         }
                     },
+                    datesSummaryLabel = datesSummaryLabel,
+                    onEditDates = { showDatesSheet = true },
                     onSignOut = onSignOut,
                 )
             }
@@ -726,6 +851,10 @@ private fun NeckplaceAppShell(
                     onConsumeInitialEvent = onConsumePendingNfc,
                     cloudRunVerifier = cloudRunVerifier,
                     onNecklaceClaimed = onNecklaceClaimed,
+                    onStartPairRitual = { serial, rawUrl ->
+                        pairRitualSerial = serial
+                        pairRitualRawUrl = rawUrl
+                    },
                 )
             }
         }

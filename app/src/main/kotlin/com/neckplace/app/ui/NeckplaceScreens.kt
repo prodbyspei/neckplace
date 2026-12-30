@@ -70,6 +70,9 @@ fun HomeScreen(
     onEditMood: () -> Unit = {},
     isPaired: Boolean = false,
     onOpenPairing: () -> Unit = {},
+    daysTogetherLabel: String = "342 Gün",
+    daysTogetherSubtitle: String = "Birlikte geçen zaman (örnek veri)",
+    onEditDates: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
@@ -106,17 +109,26 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(28.dp))
 
-        Text(
-            text = "342 Gün",
-            style = MaterialTheme.typography.displayLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Birlikte geçen zaman (örnek veri)",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Column(
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .clickable(onClick = onEditDates)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = daysTogetherLabel,
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = daysTogetherSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
         Spacer(modifier = Modifier.height(14.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -677,6 +689,8 @@ fun SettingsScreen(
     accountDisplayName: String = "Önizleme Kullanıcısı",
     accountStatusLabel: String = "Yerel oturum",
     onEditProfile: () -> Unit = {},
+    datesSummaryLabel: String = "Yıldönümü ve tanışma tarihi ekle",
+    onEditDates: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -750,6 +764,40 @@ fun SettingsScreen(
             }
             ThemePill("Rose", selectedTheme == SharedTheme.ROSE_QUARTZ, Modifier.weight(1f)) {
                 onSelectTheme(SharedTheme.ROSE_QUARTZ)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onEditDates,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Özel Günler & Ortak Tema",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = datesSummaryLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "Özel günleri düzenle",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
             }
         }
 

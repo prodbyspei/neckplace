@@ -76,6 +76,7 @@ fun ScanScreen(
     onConsumeInitialEvent: () -> Unit = {},
     cloudRunVerifier: TagVerificationService? = null,
     onNecklaceClaimed: (com.neckplace.core.model.Necklace) -> Unit = {},
+    onStartPairRitual: (serialNo: String, rawUrl: String) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -145,6 +146,10 @@ fun ScanScreen(
                                 }
                                 ScanAction.LOST_FOUND -> showLostFoundSheet = true
                                 ScanAction.LOCKED -> showLockedSheet = true
+                                ScanAction.PAIR_RITUAL -> onStartPairRitual(
+                                    outcome.necklace.serialNo,
+                                    request.payload.rawUrl,
+                                )
                                 else -> Unit
                             }
                         }
@@ -279,6 +284,13 @@ fun ScanScreen(
                 wizardStep = ClaimWizardStep.NICKNAME
             },
             onDismiss = { showClaimWizard = false },
+            onStartPairRitual = {
+                val claimedSerial = wizardClaimResult?.necklace?.serialNo
+                val rawUrl = activeScanRequest?.payload?.rawUrl
+                if (claimedSerial != null && rawUrl != null) {
+                    onStartPairRitual(claimedSerial, rawUrl)
+                }
+            },
         )
     }
 
@@ -485,6 +497,13 @@ fun ScanScreen(
                             showClaimWizard = true
                         }
                     },
+                    onOpenPairRitual = {
+                        val serial = lastScanOutcome?.necklace?.serialNo
+                        val rawUrl = activeScanRequest?.payload?.rawUrl
+                        if (serial != null && rawUrl != null) {
+                            onStartPairRitual(serial, rawUrl)
+                        }
+                    },
                 )
             }
         }
@@ -610,6 +629,7 @@ private fun ScanEventCard(
     verifyErrorMessage: String?,
     simulatedActionLabel: String?,
     onOpenClaimWizard: () -> Unit,
+    onOpenPairRitual: () -> Unit,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
     when (event) {
@@ -683,6 +703,12 @@ private fun ScanEventCard(
                         NeckplacePrimaryButton(
                             text = "Kayıt Sihirbazını Aç",
                             onClick = onOpenClaimWizard,
+                        )
+                    } else if (result.action == ScanAction.PAIR_RITUAL) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        NeckplacePrimaryButton(
+                            text = "Çift Ritüelini Başlat",
+                            onClick = onOpenPairRitual,
                         )
                     }
                 }

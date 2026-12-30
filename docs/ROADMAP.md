@@ -128,7 +128,7 @@ flowchart LR
 
 ### Faz 3 — Çift Eşleştirme & Anlık Bağ (Gün 20–26)
 - [x] **Gün 20 — Davet Kodu & QR Eşleşme:** 6 haneli kod üretme/girme ve CameraX/ML Kit ile QR tarayarak çift olma. *(Tamamlandı — 30 Aralık 2026, 6 haneli kod + `/pair?code=` App Link + paylaşım kartı + `CloudRunPairingService`; canlı CameraX tarama ileride opsiyonel)*
-- [ ] **Gün 21 — "Çift Kolye Ritüeli":** İki eş kolyeyi okutarak bağ kurma, yıldönümü ve tanışma tarihlerini tanımlama.
+- [x] **Gün 21 — "Çift Kolye Ritüeli":** İki eş kolyeyi okutarak bağ kurma, yıldönümü ve tanışma tarihlerini tanımlama. *(Tamamlandı — 30 Aralık 2026, `PairRitualSheet`, `RelationshipDatesSheet`, `FirestoreCoupleRepository` & canlı gün sayacı)*
 - [ ] **Gün 22 — Ana Ekran ("Biz" Dashboard):** Birlikte geçen gün sayacı, partner kartı, son dokunuş zamanı ve hızlı aksiyon alanı.
 - [ ] **Gün 23 — Kalp Atışı / Dürtme (Pulse):** `VibrationEffect` ile özel titreşim desenleri (kalp atışı, çift dokunuş) ve partnere gönderme.
 - [ ] **Gün 24 — Push Bildirimleri (FCM):** Özel bildirim kanalları, ses/titreşim ayarları ve bildirime tıklayınca ilgili ekrana derin link.
