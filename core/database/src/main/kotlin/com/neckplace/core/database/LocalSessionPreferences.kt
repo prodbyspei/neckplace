@@ -6,4 +6,6 @@ package com.neckplace.core.database
 interface LocalSessionPreferences {
     suspend fun getPendingNfcPayload(): String?
     suspend fun setPendingNfcPayload(rawUrl: String?)
+    suspend fun hasCompletedOnboarding(): Boolean
+    suspend fun setOnboardingCompleted(completed: Boolean)
 }

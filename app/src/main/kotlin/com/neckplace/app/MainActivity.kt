@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -44,12 +45,19 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.neckplace.app.auth.AppEntryState
+import com.neckplace.app.auth.AuthRoutingPolicy
+import com.neckplace.app.auth.GoogleSignInHelper
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceScreen
+import com.neckplace.app.ui.NeckplaceSplashScreen
+import com.neckplace.app.ui.OnboardingAuthScreen
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.core.database.LocalSessionPreferences
+import com.neckplace.core.model.AuthRepository
+import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.nfc.NdefMessageParser
@@ -58,6 +66,7 @@ import com.neckplace.core.ui.theme.NeckplaceTheme
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 
@@ -83,32 +92,127 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var firebaseRuntime: FirebaseRuntime
 
+    @Inject
+    lateinit var authRepository: AuthRepository
+
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         handleIncomingIntent(intent)
-        restorePendingNfcPayloadIfNeeded()
         val backendStatusText = firebaseRuntime.environment.statusSummary()
         val isBackendConnected = firebaseRuntime.isConnected
+
         setContent {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
+            var isBootstrapping by rememberSaveable { mutableStateOf(true) }
+            var hasCompletedOnboarding by rememberSaveable { mutableStateOf(false) }
+            var isDebugPreviewActive by rememberSaveable { mutableStateOf(false) }
+            var isSigningIn by rememberSaveable { mutableStateOf(false) }
+            var authErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
             val pendingEvent by incomingNfcEvent.collectAsState()
+            val signedInUser by authRepository.currentUser.collectAsState(initial = null)
+
+            LaunchedEffect(Unit) {
+                hasCompletedOnboarding = sessionPreferences.hasCompletedOnboarding()
+                restorePendingNfcPayloadIfNeeded()
+                delay(SPLASH_MIN_DURATION_MS)
+                isBootstrapping = false
+            }
+
+            val entryState = AuthRoutingPolicy.resolveEntryState(
+                isBootstrapping = isBootstrapping,
+                signedInUser = signedInUser,
+                isDebugPreviewActive = BuildConfig.DEBUG && isDebugPreviewActive,
+            )
+
             NeckplaceTheme(sharedTheme = activeTheme) {
-                NeckplaceAppShell(
-                    activeTheme = activeTheme,
-                    onSelectTheme = { activeTheme = it },
-                    pendingNfcEvent = pendingEvent,
-                    onConsumePendingNfc = {
-                        incomingNfcEvent.value = null
-                        lifecycleScope.launch {
-                            sessionPreferences.setPendingNfcPayload(null)
-                        }
-                    },
-                    backendStatusText = backendStatusText,
-                    isBackendConnected = isBackendConnected,
-                )
+                Crossfade(
+                    targetState = entryState,
+                    animationSpec = tween(durationMillis = 320),
+                    label = "appEntryCrossfade",
+                ) { state ->
+                    when (state) {
+                        AppEntryState.SPLASH -> NeckplaceSplashScreen()
+                        AppEntryState.ONBOARDING_AUTH -> OnboardingAuthScreen(
+                            initialPage = AuthRoutingPolicy.initialOnboardingPage(hasCompletedOnboarding),
+                            hasPendingNfc = pendingEvent != null,
+                            isBackendConnected = isBackendConnected,
+                            isSigningIn = isSigningIn,
+                            authErrorMessage = authErrorMessage,
+                            showDebugPreviewOption = BuildConfig.DEBUG,
+                            onGoogleSignIn = {
+                                if (!isSigningIn) {
+                                    isSigningIn = true
+                                    authErrorMessage = null
+                                    lifecycleScope.launch {
+                                        when (val tokenResult = GoogleSignInHelper.requestGoogleIdToken(this@MainActivity)) {
+                                            is NecklaceResult.Success -> {
+                                                when (val authResult = authRepository.signInWithGoogle(tokenResult.value)) {
+                                                    is NecklaceResult.Success -> {
+                                                        authErrorMessage = null
+                                                    }
+                                                    is NecklaceResult.Failure -> {
+                                                        authErrorMessage = authResult.error.message
+                                                    }
+                                                }
+                                            }
+                                            is NecklaceResult.Failure -> {
+                                                authErrorMessage = tokenResult.error.message
+                                            }
+                                        }
+                                        isSigningIn = false
+                                    }
+                                }
+                            },
+                            onDebugPreviewSignIn = {
+                                if (BuildConfig.DEBUG) {
+                                    authErrorMessage = null
+                                    isDebugPreviewActive = true
+                                }
+                            },
+                            onOnboardingCompleted = {
+                                if (!hasCompletedOnboarding) {
+                                    hasCompletedOnboarding = true
+                                    lifecycleScope.launch {
+                                        sessionPreferences.setOnboardingCompleted(true)
+                                    }
+                                }
+                            },
+                        )
+                        AppEntryState.AUTHENTICATED -> NeckplaceAppShell(
+                            entryState = state,
+                            activeTheme = activeTheme,
+                            onSelectTheme = { activeTheme = it },
+                            pendingNfcEvent = pendingEvent,
+                            onConsumePendingNfc = {
+                                incomingNfcEvent.value = null
+                                lifecycleScope.launch {
+                                    sessionPreferences.setPendingNfcPayload(null)
+                                }
+                            },
+                            backendStatusText = backendStatusText,
+                            isBackendConnected = isBackendConnected,
+                            accountDisplayName = signedInUser?.displayName
+                                ?: "Önizleme Kullanıcısı (Debug)",
+                            accountStatusLabel = if (signedInUser != null) {
+                                "Google hesabı ile oturum açık"
+                            } else {
+                                "Yerel debug önizleme oturumu"
+                            },
+                            onSignOut = {
+                                isDebugPreviewActive = false
+                                authErrorMessage = null
+                                lifecycleScope.launch {
+                                    authRepository.signOut()
+                                    GoogleSignInHelper.clearCredentialState(this@MainActivity)
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -133,16 +237,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun restorePendingNfcPayloadIfNeeded() {
+    private suspend fun restorePendingNfcPayloadIfNeeded() {
         if (incomingNfcEvent.value != null) return
-        lifecycleScope.launch {
-            val saved = sessionPreferences.getPendingNfcPayload() ?: return@launch
-            val restored = NdefMessageParser.parseLaunchUri(saved)
-            if (restored != null) {
-                incomingNfcEvent.value = restored
-            } else {
-                sessionPreferences.setPendingNfcPayload(null)
-            }
+        val saved = sessionPreferences.getPendingNfcPayload() ?: return
+        val restored = NdefMessageParser.parseLaunchUri(saved)
+        if (restored != null) {
+            incomingNfcEvent.value = restored
+        } else {
+            sessionPreferences.setPendingNfcPayload(null)
         }
     }
 
@@ -162,16 +264,24 @@ class MainActivity : ComponentActivity() {
         val firstMessage = messages?.firstOrNull() ?: return null
         return NdefMessageParser.parseMessage(firstMessage).event
     }
+
+    companion object {
+        private const val SPLASH_MIN_DURATION_MS = 850L
+    }
 }
 
 @Composable
 private fun NeckplaceAppShell(
+    entryState: AppEntryState,
     activeTheme: SharedTheme,
     onSelectTheme: (SharedTheme) -> Unit,
     pendingNfcEvent: NfcReadEvent?,
     onConsumePendingNfc: () -> Unit,
     backendStatusText: String,
     isBackendConnected: Boolean,
+    accountDisplayName: String,
+    accountStatusLabel: String,
+    onSignOut: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -191,8 +301,13 @@ private fun NeckplaceAppShell(
         }
     }
 
-    LaunchedEffect(pendingNfcEvent) {
-        if (pendingNfcEvent != null && currentRoute != NeckplaceRoutes.SCAN) {
+    LaunchedEffect(entryState, pendingNfcEvent, currentRoute) {
+        if (AuthRoutingPolicy.shouldAutoOpenScan(
+                entryState = entryState,
+                hasPendingNfcEvent = pendingNfcEvent != null,
+                isCurrentlyOnScanRoute = currentRoute == NeckplaceRoutes.SCAN,
+            )
+        ) {
             openScan()
         }
     }
@@ -267,6 +382,9 @@ private fun NeckplaceAppShell(
                     onSelectTheme = onSelectTheme,
                     backendStatusText = backendStatusText,
                     isBackendConnected = isBackendConnected,
+                    accountDisplayName = accountDisplayName,
+                    accountStatusLabel = accountStatusLabel,
+                    onSignOut = onSignOut,
                 )
             }
             composable(
