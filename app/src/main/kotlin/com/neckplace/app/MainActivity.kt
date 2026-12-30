@@ -81,7 +81,10 @@ import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.SongOfDaySheet
 import com.neckplace.app.ui.ViewTimeCapsuleSheet
 import com.neckplace.app.ui.displayLabelTr
+import com.neckplace.app.widget.NeckplaceWidgetUpdater
 import com.neckplace.core.database.CachedTimelineState
+import com.neckplace.core.database.CoupleWidgetPreferences
+import com.neckplace.core.database.CoupleWidgetSnapshot
 import com.neckplace.core.database.LocalMemoryComment
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.database.MemoryReaction
@@ -217,6 +220,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var songAndLocationPreferences: SongAndLocationPreferences
+
+    @Inject
+    lateinit var coupleWidgetPreferences: CoupleWidgetPreferences
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -749,11 +755,13 @@ class MainActivity : ComponentActivity() {
                                         milestoneScheduler.cancel()
                                         milestoneReminderPreferences.clearAll()
                                         songAndLocationPreferences.clearAll()
+                                        coupleWidgetPreferences.clearAll()
                                         customSpecialDays = emptyList()
                                         pinnedSongOfDay = null
                                         locationPinsMap = emptyMap()
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
                                             timelineOfflineCache.clearMemories()
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -1117,12 +1125,14 @@ class MainActivity : ComponentActivity() {
                                         dailyQuestionRepository.clearLocalAnswers()
                                         wishRepository.clearLocalWishes()
                                         songAndLocationPreferences.clearAll()
+                                        coupleWidgetPreferences.clearAll()
                                         pinnedSongOfDay = null
                                         locationPinsMap = emptyMap()
                                         partnerTodayAnswer = null
                                         cachedTimelineState = CachedTimelineState()
                                         milestoneScheduler.cancel()
                                         lifecycleScope.launch {
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
                                             timelineOfflineCache.clearMemories()
                                         }
                                         Toast.makeText(
@@ -1171,6 +1181,21 @@ class MainActivity : ComponentActivity() {
                                     },
                                     pendingNotificationRoute = pendingNotificationRoute,
                                     onConsumeNotificationRoute = { incomingNotificationRoute.value = null },
+                                    onSyncWidgetSnapshot = { snapshot ->
+                                        coupleWidgetPreferences.saveSnapshot(snapshot)
+                                        lifecycleScope.launch {
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
+                                        }
+                                    },
+                                    onPinHomeWidget = {
+                                        val pinned = NeckplaceWidgetUpdater.requestPinWidget(this@MainActivity)
+                                        val message = if (pinned) {
+                                            "Widget ekleme penceresi açıldı."
+                                        } else {
+                                            "Ana ekrana basılı tutup Widget'lar menüsünden 'Neckplace Biz' seçebilirsin."
+                                        }
+                                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                                    },
                                 )
                             }
                         }
@@ -1355,6 +1380,8 @@ private fun NeckplaceAppShell(
     onRequestNotificationPermission: () -> Unit,
     pendingNotificationRoute: String?,
     onConsumeNotificationRoute: () -> Unit,
+    onSyncWidgetSnapshot: (CoupleWidgetSnapshot) -> Unit,
+    onPinHomeWidget: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -1403,6 +1430,40 @@ private fun NeckplaceAppShell(
         isDebugPartnerPreview = isDebugPartnerPreview,
         partnerMoodUpdatedAtMillis = partnerMoodUpdatedAtMillis,
     )
+
+    val widgetSnapshot = remember(
+        entryState,
+        activeCouple?.coupleId,
+        currentUid,
+        dashboard.daysTogetherLabel,
+        dashboard.daysTogetherSubtitle,
+        dashboard.partnerDisplayName,
+        dashboard.partnerMoodLabel,
+        activeTheme,
+        hapticEnabled,
+    ) {
+        CoupleWidgetSnapshot(
+            isSignedIn = entryState == AppEntryState.AUTHENTICATED,
+            isPaired = activeCouple != null,
+            coupleId = activeCouple?.coupleId.orEmpty(),
+            currentUid = currentUid,
+            daysLabel = dashboard.daysTogetherLabel,
+            daysSubtitle = if (activeCouple != null) {
+                dashboard.daysTogetherSubtitle
+            } else {
+                "Birlikte geçen zaman"
+            },
+            partnerName = dashboard.partnerDisplayName ?: "Eşleşme bekleniyor",
+            partnerMoodLabel = dashboard.partnerMoodLabel ?: "Ruh hali yok",
+            sharedThemeName = activeTheme.name,
+            hapticEnabled = hapticEnabled,
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+    }
+
+    LaunchedEffect(widgetSnapshot) {
+        onSyncWidgetSnapshot(widgetSnapshot)
+    }
 
     val openScan = {
         navController.navigate(NeckplaceRoutes.SCAN) {
@@ -1783,6 +1844,7 @@ private fun NeckplaceAppShell(
                     notificationStatusText = notificationStatusText,
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onOpenArchiveAndExport = { showArchiveSheet = true },
+                    onPinHomeWidget = onPinHomeWidget,
                     onSignOut = onSignOut,
                 )
             }

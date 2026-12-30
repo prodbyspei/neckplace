@@ -921,6 +921,7 @@ fun SettingsScreen(
     notificationStatusText: String = "FCM kanalları hazır",
     onRequestNotificationPermission: () -> Unit = {},
     onOpenArchiveAndExport: () -> Unit = {},
+    onPinHomeWidget: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -1113,6 +1114,40 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onPinHomeWidget,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Ana Ekran Widget'ı",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Gün sayacı, ruh hali ve tek dokunuş Seni Düşünüyorum widget'ını ekle",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "Ana ekran widget'ını ekle",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
