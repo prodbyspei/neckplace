@@ -6,8 +6,8 @@ import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +56,9 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.notifications.MilestoneReminderScheduler
 import com.neckplace.app.notifications.NeckplaceNotificationManager
+import com.neckplace.app.security.BiometricAvailability
+import com.neckplace.app.security.BiometricLockHelper
+import com.neckplace.app.ui.BiometricLockOverlay
 import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
 import com.neckplace.app.ui.CreateTimeCapsuleSheet
@@ -77,6 +80,7 @@ import com.neckplace.app.ui.ProfileSetupScreen
 import com.neckplace.app.ui.RelationshipDatesSheet
 import com.neckplace.app.ui.RevealSecretNoteSheet
 import com.neckplace.app.ui.ScanScreen
+import com.neckplace.app.ui.SecurityAndPrivacySheet
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.SongOfDaySheet
 import com.neckplace.app.ui.ViewTimeCapsuleSheet
@@ -90,6 +94,7 @@ import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.database.MemoryReaction
 import com.neckplace.core.database.MilestoneReminderPreferences
 import com.neckplace.core.database.ReminderSettings
+import com.neckplace.core.database.SecurityPrivacyPreferences
 import com.neckplace.core.database.SongAndLocationPreferences
 import com.neckplace.core.database.StoredLocationPin
 import com.neckplace.core.database.StoredSongOfDay
@@ -148,6 +153,7 @@ import com.neckplace.core.network.PairingCodePolicy
 import com.neckplace.core.network.PairingService
 import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.network.RelationshipDates
+import com.neckplace.core.network.SecurityAndPrivacyPolicy
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
@@ -177,7 +183,7 @@ private data class NeckplaceTab(
 )
 
 @AndroidEntryPoint
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     @Inject
     lateinit var sessionPreferences: LocalSessionPreferences
 
@@ -227,6 +233,9 @@ class MainActivity : ComponentActivity() {
     lateinit var coupleWidgetPreferences: CoupleWidgetPreferences
 
     @Inject
+    lateinit var securityPrivacyPreferences: SecurityPrivacyPreferences
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -236,9 +245,20 @@ class MainActivity : ComponentActivity() {
     private val incomingPairCode = MutableStateFlow<String?>(null)
     private val incomingNotificationRoute = MutableStateFlow<String?>(null)
     private val incomingNotificationPulseType = MutableStateFlow<String?>(null)
+    private val appUnlockedState = MutableStateFlow(true)
+    private val biometricStatusMessage = MutableStateFlow<String?>(null)
+    private var isAuthenticatingBiometric = false
+
+    override fun onStop() {
+        super.onStop()
+        if (securityPrivacyPreferences.isBiometricLockEnabled() && !isAuthenticatingBiometric) {
+            appUnlockedState.value = false
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        appUnlockedState.value = !securityPrivacyPreferences.isBiometricLockEnabled()
         enableEdgeToEdge()
         handleIncomingIntent(intent)
         val backendStatusText = firebaseRuntime.environment.statusSummary()
@@ -309,6 +329,14 @@ class MainActivity : ComponentActivity() {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
             var selectedMaterialAccentName by rememberSaveable { mutableStateOf<String?>(null) }
             var hapticEnabled by rememberSaveable { mutableStateOf(true) }
+            var biometricLockEnabled by remember {
+                mutableStateOf(securityPrivacyPreferences.isBiometricLockEnabled())
+            }
+            var lastExportAtMillis by remember {
+                mutableStateOf(securityPrivacyPreferences.getLastExportAtMillis())
+            }
+            val isAppUnlocked by appUnlockedState.collectAsState()
+            val lockStatusMsg by biometricStatusMessage.collectAsState()
             var selectedPulseTypeName by rememberSaveable { mutableStateOf(PulseType.HEARTBEAT.name) }
             var lastAutoPlayedPulseId by rememberSaveable { mutableStateOf<String?>(null) }
             var hasObservedInitialPulseSnapshot by rememberSaveable { mutableStateOf(false) }
@@ -623,7 +651,7 @@ class MainActivity : ComponentActivity() {
                                 photoUrl = photo,
                                 mood = mood,
                                 locale = locale,
-                                biometricLockEnabled = false,
+                                biometricLockEnabled = biometricLockEnabled,
                                 isInitialCreate = signedInUser != null && !hasRemoteProfileDoc,
                             )
                             when (result) {
@@ -646,6 +674,77 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+            val requestBiometricUnlock: () -> Unit = {
+                if (!isAuthenticatingBiometric) {
+                    isAuthenticatingBiometric = true
+                    biometricStatusMessage.value = null
+                    BiometricLockHelper.authenticate(
+                        activity = this@MainActivity,
+                        onSuccess = {
+                            isAuthenticatingBiometric = false
+                            biometricStatusMessage.value = null
+                            appUnlockedState.value = true
+                        },
+                        onError = { err ->
+                            isAuthenticatingBiometric = false
+                            biometricStatusMessage.value = err
+                        },
+                    )
+                }
+            }
+
+            val handleToggleBiometricLock: (Boolean) -> Unit = { enable ->
+                if (enable) {
+                    val availability = BiometricLockHelper.checkAvailability(this@MainActivity)
+                    if (availability != BiometricAvailability.READY) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            BiometricLockHelper.unavailableMessageTr(availability),
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    } else if (!isAuthenticatingBiometric) {
+                        isAuthenticatingBiometric = true
+                        BiometricLockHelper.authenticate(
+                            activity = this@MainActivity,
+                            title = "Biyometrik Kilidi Etkinleştir",
+                            subtitle = "Kilidi açmak için kimliğini doğrula",
+                            onSuccess = {
+                                isAuthenticatingBiometric = false
+                                biometricLockEnabled = true
+                                appUnlockedState.value = true
+                                biometricStatusMessage.value = null
+                                securityPrivacyPreferences.setBiometricLockEnabled(true)
+                                lifecycleScope.launch {
+                                    userRepository.updateBiometricLock(activeOwnerUid, true)
+                                }
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Biyometrik uygulama kilidi açıldı.",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                            onError = { err ->
+                                isAuthenticatingBiometric = false
+                                Toast.makeText(this@MainActivity, err, Toast.LENGTH_LONG).show()
+                            },
+                        )
+                    }
+                } else {
+                    biometricLockEnabled = false
+                    appUnlockedState.value = true
+                    biometricStatusMessage.value = null
+                    securityPrivacyPreferences.setBiometricLockEnabled(false)
+                    lifecycleScope.launch {
+                        userRepository.updateBiometricLock(activeOwnerUid, false)
+                    }
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Biyometrik uygulama kilidi kapatıldı.",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
 
             val activeMaterialAccent = NecklaceMaterialThemeResolver.fromStoredName(
                 rawName = selectedMaterialAccentName,
@@ -731,6 +830,44 @@ class MainActivity : ComponentActivity() {
                                         saveUserProfile(name, photo, mood, locale) { }
                                     },
                                 )
+                            } else if (biometricLockEnabled && !isAppUnlocked) {
+                                LaunchedEffect(biometricLockEnabled, isAppUnlocked) {
+                                    requestBiometricUnlock()
+                                }
+                                BiometricLockOverlay(
+                                    statusMessage = lockStatusMsg,
+                                    onUnlockClick = requestBiometricUnlock,
+                                    onSignOutClick = {
+                                        isDebugPreviewActive = false
+                                        biometricLockEnabled = false
+                                        appUnlockedState.value = true
+                                        biometricStatusMessage.value = null
+                                        securityPrivacyPreferences.clearAll()
+                                        coupleWidgetPreferences.clearAll()
+                                        milestoneScheduler.cancel()
+                                        milestoneReminderPreferences.clearAll()
+                                        songAndLocationPreferences.clearAll()
+                                        coupleRepository.recordLocalCouple(null)
+                                        pulseRepository.clearLocalPulses()
+                                        noteRepository.clearLocalNotes()
+                                        capsuleRepository.clearLocalCapsules()
+                                        timelineRepository.clearLocalItems()
+                                        dailyQuestionRepository.clearLocalAnswers()
+                                        wishRepository.clearLocalWishes()
+                                        partnerTodayAnswer = null
+                                        customSpecialDays = emptyList()
+                                        pinnedSongOfDay = null
+                                        locationPinsMap = emptyMap()
+                                        lastExportAtMillis = 0L
+                                        reminderSettings = ReminderSettings()
+                                        lifecycleScope.launch {
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
+                                            timelineOfflineCache.clearMemories()
+                                            authRepository.signOut()
+                                            GoogleSignInHelper.clearCredentialState(this@MainActivity)
+                                        }
+                                    },
+                                )
                             } else {
                                 NeckplaceAppShell(
                                     entryState = state,
@@ -777,6 +914,9 @@ class MainActivity : ComponentActivity() {
                                         profileCoupleId = ""
                                         hasObservedInitialPulseSnapshot = false
                                         lastAutoPlayedPulseId = null
+                                        biometricLockEnabled = false
+                                        appUnlockedState.value = true
+                                        biometricStatusMessage.value = null
                                         coupleRepository.recordLocalCouple(null)
                                         pulseRepository.clearLocalPulses()
                                         noteRepository.clearLocalNotes()
@@ -789,9 +929,11 @@ class MainActivity : ComponentActivity() {
                                         milestoneReminderPreferences.clearAll()
                                         songAndLocationPreferences.clearAll()
                                         coupleWidgetPreferences.clearAll()
+                                        securityPrivacyPreferences.clearAll()
                                         customSpecialDays = emptyList()
                                         pinnedSongOfDay = null
                                         locationPinsMap = emptyMap()
+                                        lastExportAtMillis = 0L
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
                                             NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
@@ -1229,6 +1371,89 @@ class MainActivity : ComponentActivity() {
                                         }
                                         Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
                                     },
+                                    biometricLockEnabled = biometricLockEnabled,
+                                    onToggleBiometricLock = handleToggleBiometricLock,
+                                    lastExportAtMillis = lastExportAtMillis,
+                                    onExportCompleted = {
+                                        val now = System.currentTimeMillis()
+                                        lastExportAtMillis = now
+                                        securityPrivacyPreferences.setLastExportAtMillis(now)
+                                    },
+                                    onClearLocalCache = {
+                                        songAndLocationPreferences.clearAll()
+                                        coupleWidgetPreferences.clearAll()
+                                        pinnedSongOfDay = null
+                                        locationPinsMap = emptyMap()
+                                        cachedTimelineState = CachedTimelineState()
+                                        lifecycleScope.launch {
+                                            timelineOfflineCache.clearMemories()
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
+                                        }
+                                    },
+                                    onDeleteAccount = {
+                                        val isPairedNow = observedCouple != null
+                                        val targetUid = signedInUser?.uid ?: "debug-preview-user"
+                                        if (signedInUser == null) {
+                                            if (isPairedNow) {
+                                                NecklaceResult.Failure(
+                                                    com.neckplace.core.model.NecklaceError.InvalidRequest(
+                                                        "Hesabını silmeden önce çift bağını arşivlemelisin.",
+                                                    ),
+                                                )
+                                            } else {
+                                                NecklaceResult.Success(Unit)
+                                            }
+                                        } else {
+                                            when (val docRes = userRepository.deleteUserDocuments(targetUid, isPairedNow)) {
+                                                is NecklaceResult.Failure -> docRes
+                                                is NecklaceResult.Success -> authRepository.deleteAccount(releaseNecklaces = true)
+                                            }
+                                        }
+                                    },
+                                    onAccountDeleted = {
+                                        isDebugPreviewActive = false
+                                        authErrorMessage = null
+                                        profileErrorMessage = null
+                                        profileCoupleId = ""
+                                        hasRemoteProfileDoc = false
+                                        needsInitialProfileSetup = false
+                                        hasObservedInitialPulseSnapshot = false
+                                        lastAutoPlayedPulseId = null
+                                        biometricLockEnabled = false
+                                        appUnlockedState.value = true
+                                        biometricStatusMessage.value = null
+                                        coupleRepository.recordLocalCouple(null)
+                                        pulseRepository.clearLocalPulses()
+                                        noteRepository.clearLocalNotes()
+                                        capsuleRepository.clearLocalCapsules()
+                                        timelineRepository.clearLocalItems()
+                                        dailyQuestionRepository.clearLocalAnswers()
+                                        wishRepository.clearLocalWishes()
+                                        partnerTodayAnswer = null
+                                        milestoneScheduler.cancel()
+                                        milestoneReminderPreferences.clearAll()
+                                        songAndLocationPreferences.clearAll()
+                                        coupleWidgetPreferences.clearAll()
+                                        securityPrivacyPreferences.clearAll()
+                                        customSpecialDays = emptyList()
+                                        pinnedSongOfDay = null
+                                        locationPinsMap = emptyMap()
+                                        lastExportAtMillis = 0L
+                                        cachedTimelineState = CachedTimelineState()
+                                        reminderSettings = ReminderSettings()
+                                        lifecycleScope.launch {
+                                            sessionPreferences.setPendingNfcPayload(null)
+                                            timelineOfflineCache.clearMemories()
+                                            NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
+                                            authRepository.signOut()
+                                            GoogleSignInHelper.clearCredentialState(this@MainActivity)
+                                        }
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Hesabın ve yerel verilerin temizlendi.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    },
                                 )
                             }
                         }
@@ -1418,6 +1643,13 @@ private fun NeckplaceAppShell(
     onConsumeNotificationRoute: () -> Unit,
     onSyncWidgetSnapshot: (CoupleWidgetSnapshot) -> Unit,
     onPinHomeWidget: () -> Unit,
+    biometricLockEnabled: Boolean,
+    onToggleBiometricLock: (Boolean) -> Unit,
+    lastExportAtMillis: Long,
+    onExportCompleted: () -> Unit,
+    onClearLocalCache: () -> Unit,
+    onDeleteAccount: suspend () -> NecklaceResult<Unit>,
+    onAccountDeleted: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -1438,6 +1670,7 @@ private fun NeckplaceAppShell(
     var showSongOfDaySheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
+    var showSecurityPrivacySheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
     var selectedNoteForRevealId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateCapsuleSheet by rememberSaveable { mutableStateOf(false) }
@@ -1607,6 +1840,58 @@ private fun NeckplaceAppShell(
                 }
             },
             onDismiss = { showMoodPickerSheet = false },
+        )
+    }
+
+    if (showSecurityPrivacySheet) {
+        val nowMillis = System.currentTimeMillis()
+        val lastExportLabel = if (lastExportAtMillis > 0L) {
+            CoupleDashboardMapper.formatRelativeTimeTr(lastExportAtMillis, nowMillis)
+        } else {
+            null
+        }
+        SecurityAndPrivacySheet(
+            biometricLockEnabled = biometricLockEnabled,
+            isPaired = activeCouple != null,
+            isDebugPreview = BuildConfig.DEBUG,
+            lastExportLabel = lastExportLabel,
+            kvkkSummaryItems = SecurityAndPrivacyPolicy.buildKvkkSummaryItems(
+                necklaceCount = myNecklaces.size,
+                memoryCount = timelineMemories.size,
+                noteCount = secretNotes.size,
+                capsuleCount = timeCapsules.size,
+                wishCount = wishItems.size,
+                dailyAnswerCount = dailyQuestionState.history.size,
+                biometricLockEnabled = biometricLockEnabled,
+            ),
+            exportFilename = SecurityAndPrivacyPolicy.buildPrivacyExportFilename(nowMillis),
+            buildFullExportJson = {
+                SecurityAndPrivacyPolicy.buildFullKvkkExportJson(
+                    exportedAtIso = Instant.ofEpochMilli(System.currentTimeMillis()).toString(),
+                    ownerUid = currentUid,
+                    ownerDisplayName = accountDisplayName,
+                    couple = activeCouple,
+                    dates = relationshipDates,
+                    partnerDisplayName = partnerProfile?.displayName,
+                    necklaces = myNecklaces,
+                    pulses = recentPulses,
+                    memoryCount = timelineMemories.size,
+                    noteCount = secretNotes.size,
+                    capsuleCount = timeCapsules.size,
+                    wishCount = wishItems.size,
+                    dailyAnswerCount = dailyQuestionState.history.size,
+                    customSpecialDayTitles = customSpecialDays.map { it.title },
+                    pinnedSongTitle = activeSongOfDay?.title,
+                    biometricLockEnabled = biometricLockEnabled,
+                )
+            },
+            onExportCompleted = onExportCompleted,
+            onToggleBiometricLock = onToggleBiometricLock,
+            onClearLocalCache = onClearLocalCache,
+            onOpenArchiveSheet = { showArchiveSheet = true },
+            onDeleteAccount = onDeleteAccount,
+            onAccountDeleted = onAccountDeleted,
+            onDismiss = { showSecurityPrivacySheet = false },
         )
     }
 
@@ -1884,6 +2169,9 @@ private fun NeckplaceAppShell(
                     onRequestNotificationPermission = onRequestNotificationPermission,
                     onOpenArchiveAndExport = { showArchiveSheet = true },
                     onPinHomeWidget = onPinHomeWidget,
+                    biometricLockEnabled = biometricLockEnabled,
+                    onToggleBiometricLock = onToggleBiometricLock,
+                    onOpenSecurityPrivacy = { showSecurityPrivacySheet = true },
                     onSignOut = onSignOut,
                 )
             }
