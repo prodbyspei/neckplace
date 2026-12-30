@@ -1,5 +1,8 @@
 package com.neckplace.core.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -40,6 +44,17 @@ object NeckplaceColors {
     val RosePrimary = Color(0xFFE0A8B8)
     val RoseContainer = Color(0xFF2B1F24)
     val RoseBorder = Color(0xFF6E4E58)
+
+    val ObsidianPlatinumPrimary = Color(0xFFB8B5B0)
+    val ObsidianPlatinumContainer = Color(0xFF1D1D22)
+    val ObsidianPlatinumBorder = Color(0xFF4A4A54)
+}
+
+fun previewColorFor(accent: NecklaceMaterialAccent): Color = when (accent) {
+    NecklaceMaterialAccent.GOLD -> NeckplaceColors.GoldPrimary
+    NecklaceMaterialAccent.SILVER -> NeckplaceColors.SilverPrimary
+    NecklaceMaterialAccent.ROSE_GOLD -> NeckplaceColors.RosePrimary
+    NecklaceMaterialAccent.OBSIDIAN -> NeckplaceColors.ObsidianPlatinumPrimary
 }
 
 @Immutable
@@ -121,33 +136,46 @@ val NeckplaceShapes = Shapes(
 @Composable
 fun NeckplaceTheme(
     sharedTheme: SharedTheme = SharedTheme.OBSIDIAN_GOLD,
+    materialAccent: NecklaceMaterialAccent? = null,
     content: @Composable () -> Unit,
 ) {
-    val primary: Color
-    val container: Color
-    val borderAccent: Color
+    val resolvedAccent = materialAccent ?: NecklaceMaterialThemeResolver.fromSharedTheme(sharedTheme)
+    val targetPrimary: Color
+    val targetContainer: Color
+    val targetBorderAccent: Color
     val glowAlpha: Float
 
-    when (sharedTheme) {
-        SharedTheme.OBSIDIAN_GOLD -> {
-            primary = NeckplaceColors.GoldPrimary
-            container = NeckplaceColors.GoldContainer
-            borderAccent = NeckplaceColors.GoldBorder
+    when (resolvedAccent) {
+        NecklaceMaterialAccent.GOLD -> {
+            targetPrimary = NeckplaceColors.GoldPrimary
+            targetContainer = NeckplaceColors.GoldContainer
+            targetBorderAccent = NeckplaceColors.GoldBorder
             glowAlpha = 0.28f
         }
-        SharedTheme.SILVER_MOON -> {
-            primary = NeckplaceColors.SilverPrimary
-            container = NeckplaceColors.SilverContainer
-            borderAccent = NeckplaceColors.SilverBorder
+        NecklaceMaterialAccent.SILVER -> {
+            targetPrimary = NeckplaceColors.SilverPrimary
+            targetContainer = NeckplaceColors.SilverContainer
+            targetBorderAccent = NeckplaceColors.SilverBorder
             glowAlpha = 0.24f
         }
-        SharedTheme.ROSE_QUARTZ -> {
-            primary = NeckplaceColors.RosePrimary
-            container = NeckplaceColors.RoseContainer
-            borderAccent = NeckplaceColors.RoseBorder
+        NecklaceMaterialAccent.ROSE_GOLD -> {
+            targetPrimary = NeckplaceColors.RosePrimary
+            targetContainer = NeckplaceColors.RoseContainer
+            targetBorderAccent = NeckplaceColors.RoseBorder
             glowAlpha = 0.26f
         }
+        NecklaceMaterialAccent.OBSIDIAN -> {
+            targetPrimary = NeckplaceColors.ObsidianPlatinumPrimary
+            targetContainer = NeckplaceColors.ObsidianPlatinumContainer
+            targetBorderAccent = NeckplaceColors.ObsidianPlatinumBorder
+            glowAlpha = 0.22f
+        }
     }
+
+    val colorAnimSpec = tween<Color>(durationMillis = 420, easing = FastOutSlowInEasing)
+    val primary by animateColorAsState(targetPrimary, colorAnimSpec, label = "themePrimary")
+    val container by animateColorAsState(targetContainer, colorAnimSpec, label = "themeContainer")
+    val borderAccent by animateColorAsState(targetBorderAccent, colorAnimSpec, label = "themeBorder")
 
     val colorScheme = darkColorScheme(
         primary = primary,

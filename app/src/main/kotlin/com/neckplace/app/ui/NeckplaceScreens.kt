@@ -1,5 +1,7 @@
 package com.neckplace.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -73,8 +76,11 @@ import com.neckplace.core.ui.components.NeckplacePrimaryButton
 import com.neckplace.core.ui.components.NeckplaceSecondaryButton
 import com.neckplace.core.ui.components.PulseGlowRing
 import com.neckplace.core.ui.components.SectionOverlineLabel
+import com.neckplace.core.ui.theme.NecklaceMaterialAccent
+import com.neckplace.core.ui.theme.NecklaceMaterialThemeResolver
 import com.neckplace.core.ui.theme.NeckplaceColors
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
+import com.neckplace.core.ui.theme.previewColorFor
 
 @Composable
 fun HomeScreen(
@@ -908,6 +914,9 @@ fun MemoriesScreen(
 fun SettingsScreen(
     selectedTheme: SharedTheme,
     onSelectTheme: (SharedTheme) -> Unit,
+    selectedMaterialAccent: NecklaceMaterialAccent = NecklaceMaterialThemeResolver.fromSharedTheme(selectedTheme),
+    onSelectMaterialAccent: (NecklaceMaterialAccent) -> Unit = { onSelectTheme(it.sharedTheme) },
+    detectedNecklaceMaterial: NecklaceMaterialAccent? = null,
     backendStatusText: String = "Yerel Önizleme (google-services.json yok)",
     isBackendConnected: Boolean = false,
     accountDisplayName: String = "Önizleme Kullanıcısı",
@@ -927,6 +936,7 @@ fun SettingsScreen(
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
     val extended = NeckplaceThemeTokens.extendedColors
     val scroll = rememberScrollState()
+    val haptics = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
@@ -980,20 +990,83 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(20.dp))
 
         SectionOverlineLabel(text = "METALİK TEMA (CANLI ÖNİZLEME)")
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = selectedMaterialAccent.fullLabelTr,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            ThemePill("Gold", selectedTheme == SharedTheme.OBSIDIAN_GOLD, Modifier.weight(1f)) {
-                onSelectTheme(SharedTheme.OBSIDIAN_GOLD)
+            NecklaceMaterialAccent.entries.forEach { accent ->
+                ThemePill(
+                    label = accent.shortLabelTr,
+                    swatchColor = previewColorFor(accent),
+                    selected = selectedMaterialAccent == accent,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    if (hapticEnabled) {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onSelectMaterialAccent(accent)
+                }
             }
-            ThemePill("Silver", selectedTheme == SharedTheme.SILVER_MOON, Modifier.weight(1f)) {
-                onSelectTheme(SharedTheme.SILVER_MOON)
-            }
-            ThemePill("Rose", selectedTheme == SharedTheme.ROSE_QUARTZ, Modifier.weight(1f)) {
-                onSelectTheme(SharedTheme.ROSE_QUARTZ)
+        }
+
+        if (NecklaceMaterialThemeResolver.shouldSuggestAutoMatch(detectedNecklaceMaterial, selectedMaterialAccent) &&
+            detectedNecklaceMaterial != null
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        if (hapticEnabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        onSelectMaterialAccent(detectedNecklaceMaterial)
+                    },
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                border = BorderStroke(1.dp, extended.borderAccent),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(previewColorFor(detectedNecklaceMaterial)),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Kolyene göre öneri: ${detectedNecklaceMaterial.fullLabelTr}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Eşleştir",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
 
@@ -1189,38 +1262,66 @@ fun SettingsScreen(
 @Composable
 private fun ThemePill(
     label: String,
+    swatchColor: Color,
     selected: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    Surface(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) {
+    val containerColor by animateColorAsState(
+        targetValue = if (selected) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
             MaterialTheme.colorScheme.surface
         },
-        border = BorderStroke(
-            1.dp,
-            if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                NeckplaceThemeTokens.extendedColors.hairline
-            },
-        ),
+        animationSpec = tween(durationMillis = 280),
+        label = "themePillContainer",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            NeckplaceThemeTokens.extendedColors.hairline
+        },
+        animationSpec = tween(durationMillis = 280),
+        label = "themePillBorder",
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = tween(durationMillis = 280),
+        label = "themePillText",
+    )
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
     ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(vertical = 12.dp),
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        )
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(swatchColor),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.labelSmall,
+                color = textColor,
+            )
+        }
     }
 }
 

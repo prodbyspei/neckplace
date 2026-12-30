@@ -1,15 +1,22 @@
 package com.neckplace.core.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,7 +52,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,12 +82,32 @@ fun NeckplacePrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "primaryButtonScale",
+    )
+
     Button(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
         enabled = enabled,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp),
+            .height(54.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = MaterialTheme.shapes.small,
         colors = ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.primary,
@@ -99,11 +130,27 @@ fun NeckplaceSecondaryButton(
     modifier: Modifier = Modifier,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "secondaryButtonScale",
+    )
+
     OutlinedButton(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp),
+            .height(52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
         shape = MaterialTheme.shapes.small,
         border = BorderStroke(1.dp, extended.borderAccent),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -125,8 +172,36 @@ fun NeckplaceMetalCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
-    val borderColor = if (accentBorder) extended.borderAccent else extended.hairline
-    val clickableModifier = if (onClick != null) modifier.clickable(onClick = onClick) else modifier
+    val targetBorder = if (accentBorder) extended.borderAccent else extended.hairline
+    val borderColor by animateColorAsState(
+        targetValue = targetBorder,
+        animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+        label = "metalCardBorder",
+    )
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 0.985f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "metalCardScale",
+    )
+    val clickableModifier = if (onClick != null) {
+        modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
+    } else {
+        modifier
+    }
     Surface(
         modifier = clickableModifier,
         shape = MaterialTheme.shapes.medium,
@@ -148,10 +223,28 @@ fun MoodChip(
     onClick: (() -> Unit)? = null,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 0.95f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "moodChipScale",
+    )
     val baseModifier = if (onClick != null) {
         modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(RoundedCornerShape(999.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
     } else {
         modifier
     }
@@ -211,11 +304,30 @@ fun PulseGlowRing(
         label = "innerAlpha",
     )
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val tapScale by animateFloatAsState(
+        targetValue = if (onClick != null && pressed) 0.94f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
+        label = "pulseRingScale",
+    )
+
     val containerModifier = if (onClick != null) {
         modifier
             .size(size)
+            .graphicsLayer {
+                scaleX = tapScale
+                scaleY = tapScale
+            }
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick,
+            )
     } else {
         modifier.size(size)
     }
@@ -330,6 +442,17 @@ fun CertificateHeroCard(
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
     val primary = MaterialTheme.colorScheme.primary
+    val shimmerTransition = rememberInfiniteTransition(label = "certificateSheen")
+    val sheenOffset by shimmerTransition.animateFloat(
+        initialValue = -320f,
+        targetValue = 980f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "sheenOffset",
+    )
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -346,6 +469,17 @@ fun CertificateHeroCard(
                             NeckplaceColors.ObsidianVoid,
                             NeckplaceColors.ObsidianSurface,
                         ),
+                    ),
+                )
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            primary.copy(alpha = 0.08f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(sheenOffset, 0f),
+                        end = Offset(sheenOffset + 280f, 340f),
                     ),
                 )
                 .padding(vertical = 28.dp, horizontal = 24.dp),
