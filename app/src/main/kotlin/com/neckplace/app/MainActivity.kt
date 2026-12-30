@@ -506,7 +506,15 @@ private fun NeckplaceAppShell(
             exitTransition = { fadeOut(animationSpec = tween(180)) },
         ) {
             composable(NeckplaceRoutes.HOME) {
-                HomeScreen(onOpenScan = openScan)
+                HomeScreen(
+                    onOpenScan = openScan,
+                    currentMoodLabel = profileMood.displayLabelTr(),
+                    onEditMood = {
+                        navController.navigate(NeckplaceRoutes.PROFILE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
             composable(NeckplaceRoutes.NECKLACE) {
                 NecklaceScreen(onOpenScan = openScan)
