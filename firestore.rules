@@ -189,7 +189,7 @@ service cloud.firestore {
       return hasRequiredFields(data, ['serialNo', 'chipType', 'modelCode', 'ownerUid', 'status', 'lostModeEnabled', 'scanCount', 'createdAt', 'updatedAt'])
         && hasOnlyAllowedFields(data, ['serialNo', 'chipType', 'modelCode', 'pairGroupId', 'ownerUid', 'status', 'nickname', 'lostModeEnabled', 'lostMessage', 'scanCount', 'firstClaimedAt', 'createdAt', 'updatedAt'])
         && isValidString(data.serialNo, 1, 64)
-        && data.chipType in ['NTAG215', 'NTAG424_DNA', 'SIMULATOR']
+        && data.chipType in ['NTAG213', 'NTAG215', 'NTAG216', 'NTAG_GENERIC', 'NTAG424_DNA', 'SIMULATOR']
         && isValidString(data.modelCode, 1, 64)
         && isValidOptionalString(data, 'pairGroupId', 64)
         && isValidString(data.ownerUid, 1, 128)

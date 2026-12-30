@@ -14,13 +14,14 @@ class NdefMessageParserTest {
             uriCandidates = listOf("https://neckplace.app/t/NP-2026-000501"),
             aarPackages = listOf(NdefMessageParser.APP_PACKAGE_NAME),
             uidHex = "04CAFE",
+            detectedNdefMaxBytes = 137,
         )
         assertTrue(parsed.event is NfcReadEvent.Success)
         assertEquals(NdefMessageParser.APP_PACKAGE_NAME, parsed.appRecordPackage)
         assertFalse(parsed.hasForeignAppRecord)
         val success = parsed.event as NfcReadEvent.Success
         assertEquals("NP-2026-000501", success.payload.serialNo)
-        assertEquals(ChipType.NTAG215, success.payload.chipType)
+        assertEquals(ChipType.NTAG213, success.payload.chipType)
     }
 
     @Test

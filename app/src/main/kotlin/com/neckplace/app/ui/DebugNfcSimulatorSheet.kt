@@ -73,7 +73,7 @@ fun DebugNfcSimulatorSheet(
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = "Fiziksel kolye olmadan bir senaryoya dokun veya boş bir NTAG215 etikete Neckplace bağlantısı + AAR yaz.",
+                text = "Fiziksel kolye olmadan bir senaryoya dokun veya boş bir NTAG213 / 215 / 216 etikete Neckplace bağlantısı + AAR yaz.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

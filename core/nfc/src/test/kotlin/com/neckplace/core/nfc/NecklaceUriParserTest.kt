@@ -7,12 +7,18 @@ import org.junit.Test
 
 class NecklaceUriParserTest {
     @Test
-    fun parsesValidNtag215Url() {
-        val result = NecklaceUriParser.parse("https://neckplace.app/t/NP-2026-000123")
-        assertTrue(result.isSuccess)
-        val payload = result.getOrThrow()
-        assertEquals("NP-2026-000123", payload.serialNo)
-        assertEquals(ChipType.NTAG215, payload.chipType)
+    fun parsesValidStandardUrlAndDetectsNtag213BySize() {
+        val generic = NecklaceUriParser.parse("https://neckplace.app/t/NP-2026-000123")
+        assertTrue(generic.isSuccess)
+        assertEquals("NP-2026-000123", generic.getOrThrow().serialNo)
+        assertEquals(ChipType.NTAG_GENERIC, generic.getOrThrow().chipType)
+
+        val ntag213 = NecklaceUriParser.parse(
+            rawUrl = "https://neckplace.app/t/NP-2026-000123",
+            detectedNdefMaxBytes = 137,
+        )
+        assertTrue(ntag213.isSuccess)
+        assertEquals(ChipType.NTAG213, ntag213.getOrThrow().chipType)
     }
 
     @Test

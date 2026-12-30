@@ -37,7 +37,7 @@
       "type": "object",
       "properties": {
         "serialNo": { "type": "string", "minLength": 1, "maxLength": 64 },
-        "chipType": { "type": "string", "enum": ["NTAG215", "NTAG424_DNA", "SIMULATOR"] },
+        "chipType": { "type": "string", "enum": ["NTAG213", "NTAG215", "NTAG216", "NTAG_GENERIC", "NTAG424_DNA", "SIMULATOR"] },
         "modelCode": { "type": "string", "minLength": 1, "maxLength": 64 },
         "pairGroupId": { "type": "string", "maxLength": 64 },
         "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },

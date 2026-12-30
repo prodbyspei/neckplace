@@ -18,7 +18,7 @@ Her push ve PR sonrasında GitHub Actions otomatik olarak kurulabilir bir debug 
 | **Platform** | Android (Kotlin `2.0.21` + Jetpack Compose + Material 3 + Hilt + Gradle Version Catalog) |
 | **Modüller** | `:app`, `:core:model`, `:core:ui`, `:core:nfc`, `:core:database`, `:core:network` |
 | **Backend (Ücretsiz)** | Google Cloud Starter Tier / Firebase (`utopian-pipe-2tpdm`, `europe-west2`) — Auth (Google Sign-In), Firestore (`neckplace-db`, free tier), Security Rules, ileride sunucu tarafı doğrulama için Cloud Run |
-| **NFC Donanım** | Prototip: `NTAG215` + uygulama içi Debug NFC Simülatörü → Üretim: `NTAG 424 DNA` (SUN / AES-128) |
+| **NFC Donanım** | Prototip: `NTAG213 / 215 / 216` (otomatik boyut tanıma) + Debug NFC Simülatörü → Üretim: `NTAG 424 DNA` (SUN / AES-128) |
 | **Satış / Kayıt Modeli** | Hem çift seti (iki eş kolye) hem tekli kolye kaydı + sonradan eşleştirme (QR / davet kodu / NFC) |
 | **Tasarım Dili** | Lüks & karanlık minimalizm (siyah/obsidyen zemin, şampanya/altın, gümüş vurgular, ince parıltılar) |
 

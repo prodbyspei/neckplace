@@ -1,7 +1,10 @@
 package com.neckplace.core.model
 
 enum class ChipType {
+    NTAG213,
     NTAG215,
+    NTAG216,
+    NTAG_GENERIC,
     NTAG424_DNA,
     SIMULATOR,
 }
@@ -94,7 +97,7 @@ data class Couple(
 data class NecklaceTagPayload(
     val rawUrl: String,
     val serialNo: String,
-    val chipType: ChipType = ChipType.NTAG215,
+    val chipType: ChipType = ChipType.NTAG_GENERIC,
     val piccData: String? = null,
     val cmac: String? = null,
 )

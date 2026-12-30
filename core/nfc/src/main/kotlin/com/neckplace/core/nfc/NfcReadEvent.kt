@@ -30,13 +30,14 @@ object NdefTagExtractor {
     fun extractNecklaceEvent(
         uriCandidates: List<String>,
         uidHex: String? = null,
+        detectedNdefMaxBytes: Int? = null,
     ): NfcReadEvent {
         if (uriCandidates.isEmpty()) {
             return NfcReadEvent.EmptyTag(uidHex = uidHex)
         }
         var lastError: String? = null
         for (rawUri in uriCandidates) {
-            val parsed = NecklaceUriParser.parse(rawUri)
+            val parsed = NecklaceUriParser.parse(rawUri, detectedNdefMaxBytes = detectedNdefMaxBytes)
             if (parsed.isSuccess) {
                 return NfcReadEvent.Success(
                     payload = parsed.getOrThrow(),
