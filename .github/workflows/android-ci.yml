@@ -37,17 +37,24 @@ jobs:
             echo "No GOOGLE_SERVICES_JSON_BASE64 secret available; building in LOCAL_PREVIEW mode."
           fi
           if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
-            mkdir -p "$HOME/.android"
-            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
-            echo "Stable debug keystore restored from repository secret."
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 -d > app/debug.keystore
+            echo "Stable debug keystore restored to app/debug.keystore."
+            keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
           fi
 
       - name: Run unit tests and assemble debug APK
         run: ./gradlew testDebugUnitTest :core:model:test :app:assembleDebug --stacktrace
 
-      - name: Clean up temporary Firebase config
+      - name: Verify APK signing certificate fingerprint
+        run: |
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -E "DN:|SHA-1|SHA-256"
+          fi
+
+      - name: Clean up temporary Firebase config and keystore
         if: always()
-        run: rm -f app/google-services.json "$HOME/.android/debug.keystore"
+        run: rm -f app/google-services.json app/debug.keystore
 
       - name: Upload downloadable debug APK
         uses: actions/upload-artifact@v4

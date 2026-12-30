@@ -96,10 +96,14 @@ object GoogleSignInHelper {
                     NecklaceError.InvalidRequest("Desteklenmeyen Google oturum yanıtı alındı."),
                 )
             }
-        } catch (_: GetCredentialCancellationException) {
-            NecklaceResult.Failure(
-                NecklaceError.InvalidRequest("Google girişi iptal edildi."),
-            )
+        } catch (e: GetCredentialCancellationException) {
+            val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
+            val message = if (detail != null && !detail.equals("activity is cancelled by the user.", ignoreCase = true)) {
+                "Google girişi tamamlanamadı: $detail"
+            } else {
+                "Google girişi iptal edildi." + if (detail != null) " ($detail)" else ""
+            }
+            NecklaceResult.Failure(NecklaceError.InvalidRequest(message))
         } catch (e: NoCredentialException) {
             val detail = e.message?.trim()?.takeIf { it.isNotEmpty() }
             val message = buildString {
