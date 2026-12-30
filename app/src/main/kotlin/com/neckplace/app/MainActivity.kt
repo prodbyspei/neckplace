@@ -51,6 +51,7 @@ import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.ui.theme.NeckplaceTheme
@@ -79,6 +80,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var sessionPreferences: LocalSessionPreferences
 
+    @Inject
+    lateinit var firebaseRuntime: FirebaseRuntime
+
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -86,6 +90,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleIncomingIntent(intent)
         restorePendingNfcPayloadIfNeeded()
+        val backendStatusText = firebaseRuntime.environment.statusSummary()
+        val isBackendConnected = firebaseRuntime.isConnected
         setContent {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
             val pendingEvent by incomingNfcEvent.collectAsState()
@@ -100,6 +106,8 @@ class MainActivity : ComponentActivity() {
                             sessionPreferences.setPendingNfcPayload(null)
                         }
                     },
+                    backendStatusText = backendStatusText,
+                    isBackendConnected = isBackendConnected,
                 )
             }
         }
@@ -162,6 +170,8 @@ private fun NeckplaceAppShell(
     onSelectTheme: (SharedTheme) -> Unit,
     pendingNfcEvent: NfcReadEvent?,
     onConsumePendingNfc: () -> Unit,
+    backendStatusText: String,
+    isBackendConnected: Boolean,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -255,6 +265,8 @@ private fun NeckplaceAppShell(
                 SettingsScreen(
                     selectedTheme = activeTheme,
                     onSelectTheme = onSelectTheme,
+                    backendStatusText = backendStatusText,
+                    isBackendConnected = isBackendConnected,
                 )
             }
             composable(

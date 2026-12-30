@@ -509,6 +509,8 @@ fun MemoriesScreen(
 fun SettingsScreen(
     selectedTheme: SharedTheme,
     onSelectTheme: (SharedTheme) -> Unit,
+    backendStatusText: String = "Yerel Önizleme (google-services.json yok)",
+    isBackendConnected: Boolean = false,
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
     var hapticEnabled by rememberSaveable { mutableStateOf(true) }
@@ -568,24 +570,31 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorder = isBackendConnected,
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     imageVector = Icons.Outlined.NotificationsNone,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (isBackendConnected) extended.success else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Ücretsiz Firebase Bağlantısı",
+                    text = if (isBackendConnected) {
+                        "Firebase Bağlantısı Aktif"
+                    } else {
+                        "Ücretsiz Firebase (Yerel Önizleme)"
+                    },
                     style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = if (isBackendConnected) extended.success else MaterialTheme.colorScheme.onSurface,
                 )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Proje: utopian-pipe-2tpdm · Firestore: neckplace-db (Faz 2'de aktif olacak)",
+                text = backendStatusText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
