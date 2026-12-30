@@ -75,6 +75,7 @@ fun ScanScreen(
     initialEvent: NfcReadEvent? = null,
     onConsumeInitialEvent: () -> Unit = {},
     cloudRunVerifier: TagVerificationService? = null,
+    onNecklaceClaimed: (com.neckplace.core.model.Necklace) -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -255,6 +256,7 @@ fun ScanScreen(
                                     },
                                 )
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onNecklaceClaimed(res.value.necklace)
                                 wizardStep = ClaimWizardStep.SUCCESS
                             }
                             is NecklaceResult.Failure -> {
