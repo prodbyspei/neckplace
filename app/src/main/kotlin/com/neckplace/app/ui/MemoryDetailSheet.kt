@@ -55,6 +55,7 @@ import com.neckplace.core.database.MemoryInteractionPolicy
 import com.neckplace.core.database.MemoryReaction
 import com.neckplace.core.model.TimelineMemory
 import com.neckplace.core.network.CoupleDashboardMapper
+import com.neckplace.core.network.OptionalLocationPin
 import com.neckplace.core.network.TimelineDocumentMapper
 import com.neckplace.core.ui.components.NeckplaceMetalCard
 import com.neckplace.core.ui.components.NeckplacePrimaryButton
@@ -71,6 +72,9 @@ fun MemoryDetailSheet(
     currentUid: String,
     partnerDisplayName: String?,
     isOfflineCached: Boolean,
+    locationPin: OptionalLocationPin? = null,
+    onSaveLocationPin: (String, OptionalLocationPin) -> Unit = { _, _ -> },
+    onRemoveLocationPin: (String) -> Unit = {},
     onLoadReactions: suspend (String) -> Set<MemoryReaction>,
     onToggleReaction: suspend (String, MemoryReaction) -> Set<MemoryReaction>,
     onLoadComments: suspend (String) -> List<LocalMemoryComment>,
@@ -264,6 +268,14 @@ fun MemoryDetailSheet(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            LocationPinEditorCard(
+                memoryId = memory.id,
+                currentPin = locationPin,
+                onSavePin = { pin -> onSaveLocationPin(memory.id, pin) },
+                onRemovePin = { onRemoveLocationPin(memory.id) },
+            )
 
             Spacer(modifier = Modifier.height(18.dp))
             SectionOverlineLabel(text = "TEPKİLER (CİHAZDA SAKLANIR)")

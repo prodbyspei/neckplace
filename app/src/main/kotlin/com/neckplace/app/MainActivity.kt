@@ -78,6 +78,7 @@ import com.neckplace.app.ui.RelationshipDatesSheet
 import com.neckplace.app.ui.RevealSecretNoteSheet
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
+import com.neckplace.app.ui.SongOfDaySheet
 import com.neckplace.app.ui.ViewTimeCapsuleSheet
 import com.neckplace.app.ui.displayLabelTr
 import com.neckplace.core.database.CachedTimelineState
@@ -86,6 +87,9 @@ import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.database.MemoryReaction
 import com.neckplace.core.database.MilestoneReminderPreferences
 import com.neckplace.core.database.ReminderSettings
+import com.neckplace.core.database.SongAndLocationPreferences
+import com.neckplace.core.database.StoredLocationPin
+import com.neckplace.core.database.StoredSongOfDay
 import com.neckplace.core.database.StoredSpecialDay
 import com.neckplace.core.database.TimelineOfflineCache
 import com.neckplace.core.model.AuthRepository
@@ -116,6 +120,9 @@ import com.neckplace.core.network.CoupleDataExportBuilder
 import com.neckplace.core.network.CustomSpecialDay
 import com.neckplace.core.network.DailyQuestionDocumentMapper
 import com.neckplace.core.network.DailyQuestionState
+import com.neckplace.core.network.OptionalLocationPin
+import com.neckplace.core.network.SongAndLocationPolicy
+import com.neckplace.core.network.SongOfDay
 import java.time.Instant
 import java.util.UUID
 import com.neckplace.core.network.DebugLocalPairingService
@@ -209,6 +216,9 @@ class MainActivity : ComponentActivity() {
     lateinit var wishRepository: FirestoreWishRepository
 
     @Inject
+    lateinit var songAndLocationPreferences: SongAndLocationPreferences
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -241,6 +251,31 @@ class MainActivity : ComponentActivity() {
                             title = stored.title,
                             month = stored.month,
                             dayOfMonth = stored.dayOfMonth,
+                        )
+                    },
+                )
+            }
+            var pinnedSongOfDay by remember {
+                mutableStateOf(
+                    songAndLocationPreferences.loadSongOfDay()?.let { stored ->
+                        SongOfDay(
+                            url = stored.url,
+                            title = stored.title,
+                            artist = stored.artist,
+                            provider = SongAndLocationPolicy.detectMusicProvider(stored.url),
+                            addedByName = stored.addedByName,
+                            updatedAtEpochMillis = stored.updatedAtEpochMillis,
+                        )
+                    },
+                )
+            }
+            var locationPinsMap by remember {
+                mutableStateOf(
+                    songAndLocationPreferences.loadLocationPins().mapValues { (_, pin) ->
+                        OptionalLocationPin(
+                            label = pin.label,
+                            latitude = pin.latitude,
+                            longitude = pin.longitude,
                         )
                     },
                 )
@@ -713,7 +748,10 @@ class MainActivity : ComponentActivity() {
                                         partnerTodayAnswer = null
                                         milestoneScheduler.cancel()
                                         milestoneReminderPreferences.clearAll()
+                                        songAndLocationPreferences.clearAll()
                                         customSpecialDays = emptyList()
+                                        pinnedSongOfDay = null
+                                        locationPinsMap = emptyMap()
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
                                             timelineOfflineCache.clearMemories()
@@ -1017,6 +1055,56 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
+                                    activeSongOfDay = SongAndLocationPolicy.resolveActiveSongOfDay(
+                                        pinnedSong = pinnedSongOfDay,
+                                        memories = effectiveTimelineMemories,
+                                        currentUid = activeOwnerUid,
+                                        partnerDisplayName = partnerProfile?.displayName,
+                                    ),
+                                    onSaveSongOfDay = { url, title, artist ->
+                                        val now = System.currentTimeMillis()
+                                        val saved = SongOfDay(
+                                            url = url,
+                                            title = title,
+                                            artist = artist,
+                                            provider = SongAndLocationPolicy.detectMusicProvider(url),
+                                            addedByName = activeDisplayName,
+                                            updatedAtEpochMillis = now,
+                                        )
+                                        pinnedSongOfDay = saved
+                                        songAndLocationPreferences.saveSongOfDay(
+                                            StoredSongOfDay(
+                                                url = saved.url,
+                                                title = saved.title,
+                                                artist = saved.artist,
+                                                addedByName = saved.addedByName,
+                                                updatedAtEpochMillis = saved.updatedAtEpochMillis,
+                                            ),
+                                        )
+                                    },
+                                    onClearSongOfDay = {
+                                        pinnedSongOfDay = null
+                                        songAndLocationPreferences.saveSongOfDay(null)
+                                    },
+                                    locationPinsMap = locationPinsMap,
+                                    onSaveLocationPin = { memoryId, pin ->
+                                        val updated = locationPinsMap + (memoryId to pin)
+                                        locationPinsMap = updated
+                                        songAndLocationPreferences.saveLocationPins(
+                                            updated.mapValues { (_, p) ->
+                                                StoredLocationPin(p.label, p.latitude, p.longitude)
+                                            },
+                                        )
+                                    },
+                                    onRemoveLocationPin = { memoryId ->
+                                        val updated = locationPinsMap - memoryId
+                                        locationPinsMap = updated
+                                        songAndLocationPreferences.saveLocationPins(
+                                            updated.mapValues { (_, p) ->
+                                                StoredLocationPin(p.label, p.latitude, p.longitude)
+                                            },
+                                        )
+                                    },
                                     onCoupleArchived = {
                                         profileCoupleId = ""
                                         hasObservedInitialPulseSnapshot = false
@@ -1028,6 +1116,9 @@ class MainActivity : ComponentActivity() {
                                         timelineRepository.clearLocalItems()
                                         dailyQuestionRepository.clearLocalAnswers()
                                         wishRepository.clearLocalWishes()
+                                        songAndLocationPreferences.clearAll()
+                                        pinnedSongOfDay = null
+                                        locationPinsMap = emptyMap()
                                         partnerTodayAnswer = null
                                         cachedTimelineState = CachedTimelineState()
                                         milestoneScheduler.cancel()
@@ -1249,6 +1340,12 @@ private fun NeckplaceAppShell(
     onCreateWish: suspend (String, String?, WishCategory) -> NecklaceResult<WishItem>,
     onToggleWishCompleted: (WishItem, Boolean) -> Unit,
     onDeleteWish: (WishItem) -> Unit,
+    activeSongOfDay: SongOfDay?,
+    onSaveSongOfDay: (String, String, String?) -> Unit,
+    onClearSongOfDay: () -> Unit,
+    locationPinsMap: Map<String, OptionalLocationPin>,
+    onSaveLocationPin: (String, OptionalLocationPin) -> Unit,
+    onRemoveLocationPin: (String) -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -1275,6 +1372,7 @@ private fun NeckplaceAppShell(
     var showMilestonesSheet by rememberSaveable { mutableStateOf(false) }
     var showDailyQuestionSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateWishSheet by rememberSaveable { mutableStateOf(false) }
+    var showSongOfDaySheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
@@ -1506,6 +1604,9 @@ private fun NeckplaceAppShell(
             currentUid = currentUid,
             partnerDisplayName = partnerProfile?.displayName,
             isOfflineCached = isTimelineOfflineCached,
+            locationPin = locationPinsMap[selectedMemory.id],
+            onSaveLocationPin = onSaveLocationPin,
+            onRemoveLocationPin = onRemoveLocationPin,
             onLoadReactions = onLoadMemoryReactions,
             onToggleReaction = onToggleMemoryReaction,
             onLoadComments = onLoadMemoryComments,
@@ -1520,6 +1621,15 @@ private fun NeckplaceAppShell(
         CreateWishSheet(
             onSubmit = onCreateWish,
             onDismiss = { showCreateWishSheet = false },
+        )
+    }
+
+    if (showSongOfDaySheet) {
+        SongOfDaySheet(
+            currentSong = activeSongOfDay,
+            onSaveSong = onSaveSongOfDay,
+            onClearSong = onClearSongOfDay,
+            onDismiss = { showSongOfDaySheet = false },
         )
     }
 
@@ -1616,6 +1726,8 @@ private fun NeckplaceAppShell(
                     onOpenMilestones = { showMilestonesSheet = true },
                     dailyQuestionState = dailyQuestionState,
                     onOpenDailyQuestion = { showDailyQuestionSheet = true },
+                    songOfDay = activeSongOfDay,
+                    onEditSongOfDay = { showSongOfDaySheet = true },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
