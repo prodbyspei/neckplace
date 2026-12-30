@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
 import com.neckplace.app.ui.OnboardingAuthScreen
+import com.neckplace.app.ui.PairingBottomSheet
 import com.neckplace.app.ui.ProfileSetupScreen
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
@@ -60,16 +62,21 @@ import com.neckplace.app.ui.displayLabelTr
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.AuthRepository
 import com.neckplace.core.model.ChipType
+import com.neckplace.core.model.Couple
 import com.neckplace.core.model.Mood
 import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.AppLocale
+import com.neckplace.core.network.CloudRunPairingFactory
 import com.neckplace.core.network.CloudRunVerificationFactory
+import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreUserRepository
+import com.neckplace.core.network.PairingCodePolicy
+import com.neckplace.core.network.PairingService
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
@@ -116,7 +123,11 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
+    @Inject
+    lateinit var cloudRunPairingFactory: CloudRunPairingFactory
+
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
+    private val incomingPairCode = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -125,6 +136,7 @@ class MainActivity : ComponentActivity() {
         val backendStatusText = firebaseRuntime.environment.statusSummary()
         val isBackendConnected = firebaseRuntime.isConnected
         val cloudRunVerifier: TagVerificationService = cloudRunVerificationFactory.create()
+        val cloudRunPairingService: PairingService = cloudRunPairingFactory.create()
 
         setContent {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
@@ -145,8 +157,12 @@ class MainActivity : ComponentActivity() {
             var necklaceErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
             val pendingEvent by incomingNfcEvent.collectAsState()
+            val pendingPairCode by incomingPairCode.collectAsState()
             val signedInUser by authRepository.currentUser.collectAsState(initial = null)
             val activeOwnerUid = signedInUser?.uid ?: "debug-preview-user"
+            val activePairingService: PairingService = remember(activeOwnerUid) {
+                if (BuildConfig.DEBUG) DebugLocalPairingService(activeOwnerUid) else cloudRunPairingService
+            }
             val observedNecklaces by necklaceRepository
                 .observeMyNecklaces(activeOwnerUid)
                 .collectAsState(initial = emptyList())
@@ -412,6 +428,9 @@ class MainActivity : ComponentActivity() {
                                             claimed.copy(ownerUid = activeOwnerUid),
                                         )
                                     },
+                                    pairingService = activePairingService,
+                                    pendingPairCode = pendingPairCode,
+                                    onConsumePairCode = { incomingPairCode.value = null },
                                 )
                             }
                         }
@@ -429,6 +448,10 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
+        PairingCodePolicy.extractCodeFromUri(intent.dataString)?.let { code ->
+            incomingPairCode.value = code
+            return
+        }
         val event = NdefMessageParser.parseLaunchUri(intent.dataString)
             ?: parseNdefExtra(intent)
             ?: return
@@ -498,6 +521,9 @@ private fun NeckplaceAppShell(
     necklaceErrorMessage: String?,
     onUpdateNecklacePreferences: (String, String?, Boolean, String?) -> Unit,
     onNecklaceClaimed: (Necklace) -> Unit,
+    pairingService: PairingService,
+    pendingPairCode: String?,
+    onConsumePairCode: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -510,6 +536,8 @@ private fun NeckplaceAppShell(
     val currentRoute = navBackStackEntry?.destination?.route
     val showBottomBar = currentRoute != NeckplaceRoutes.SCAN && currentRoute != NeckplaceRoutes.PROFILE
     val extended = NeckplaceThemeTokens.extendedColors
+    var showPairingSheet by rememberSaveable { mutableStateOf(false) }
+    var activeCouple by remember { mutableStateOf<Couple?>(null) }
 
     val openScan = {
         navController.navigate(NeckplaceRoutes.SCAN) {
@@ -526,6 +554,28 @@ private fun NeckplaceAppShell(
         ) {
             openScan()
         }
+    }
+
+    LaunchedEffect(pendingPairCode) {
+        if (!pendingPairCode.isNullOrBlank()) {
+            showPairingSheet = true
+        }
+    }
+
+    if (showPairingSheet) {
+        PairingBottomSheet(
+            pairingService = pairingService,
+            initialInviteCode = pendingPairCode,
+            isDebugPreview = BuildConfig.DEBUG,
+            onPaired = { couple ->
+                activeCouple = couple
+                onConsumePairCode()
+            },
+            onDismiss = {
+                showPairingSheet = false
+                onConsumePairCode()
+            },
+        )
     }
 
     Scaffold(
@@ -592,6 +642,8 @@ private fun NeckplaceAppShell(
                             launchSingleTop = true
                         }
                     },
+                    isPaired = activeCouple != null,
+                    onOpenPairing = { showPairingSheet = true },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {

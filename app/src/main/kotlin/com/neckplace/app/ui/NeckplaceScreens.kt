@@ -60,6 +60,8 @@ fun HomeScreen(
     onOpenScan: () -> Unit,
     currentMoodLabel: String = "Mutlu",
     onEditMood: () -> Unit = {},
+    isPaired: Boolean = false,
+    onOpenPairing: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
@@ -111,6 +113,11 @@ fun HomeScreen(
         MoodChip(
             label = currentMoodLabel,
             onClick = onEditMood,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        NeckplaceSecondaryButton(
+            text = if (isPaired) "Çift Bağı Aktif ✓" else "Partnerinle Eşleş (Kod / QR)",
+            onClick = onOpenPairing,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
