@@ -1,13 +1,16 @@
 package com.neckplace.app
 
+import android.Manifest
 import android.content.Intent
 import android.nfc.NdefMessage
 import android.nfc.NfcAdapter
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -49,7 +52,9 @@ import androidx.navigation.compose.rememberNavController
 import com.neckplace.app.auth.AppEntryState
 import com.neckplace.app.auth.AuthRoutingPolicy
 import com.neckplace.app.auth.GoogleSignInHelper
+import com.google.firebase.messaging.FirebaseMessaging
 import com.neckplace.app.haptics.PulseHapticPlayer
+import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceCertificateScreen
@@ -85,6 +90,7 @@ import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestorePulseRepository
 import com.neckplace.core.network.FirestoreUserRepository
+import com.neckplace.core.network.NotificationContract
 import com.neckplace.core.network.PairingCodePolicy
 import com.neckplace.core.network.PairingService
 import com.neckplace.core.network.PulseDocumentMapper
@@ -146,6 +152,8 @@ class MainActivity : ComponentActivity() {
 
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
     private val incomingPairCode = MutableStateFlow<String?>(null)
+    private val incomingNotificationRoute = MutableStateFlow<String?>(null)
+    private val incomingNotificationPulseType = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -158,6 +166,25 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val pulseHapticPlayer = remember { PulseHapticPlayer(this@MainActivity) }
+            val notificationManager = remember { NeckplaceNotificationManager(this@MainActivity) }
+            var notificationsEnabled by rememberSaveable {
+                mutableStateOf(notificationManager.hasNotificationPermission())
+            }
+            var fcmStatusText by rememberSaveable {
+                mutableStateOf(
+                    if (isBackendConnected) "FCM bildirim kanalları hazır" else "Yerel önizleme (FCM kapalı)",
+                )
+            }
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                notificationsEnabled = granted
+                fcmStatusText = if (granted) {
+                    "Bildirimler açık · 4 kanal aktif"
+                } else {
+                    "Bildirim izni verilmedi"
+                }
+            }
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
             var hapticEnabled by rememberSaveable { mutableStateOf(true) }
             var selectedPulseTypeName by rememberSaveable { mutableStateOf(PulseType.HEARTBEAT.name) }
@@ -182,6 +209,8 @@ class MainActivity : ComponentActivity() {
 
             val pendingEvent by incomingNfcEvent.collectAsState()
             val pendingPairCode by incomingPairCode.collectAsState()
+            val pendingNotificationRoute by incomingNotificationRoute.collectAsState()
+            val pendingNotificationPulseType by incomingNotificationPulseType.collectAsState()
             val signedInUser by authRepository.currentUser.collectAsState(initial = null)
             val activeOwnerUid = signedInUser?.uid ?: "debug-preview-user"
             val selectedPulseType = PulseType.entries.firstOrNull { it.name == selectedPulseTypeName }
@@ -240,6 +269,35 @@ class MainActivity : ComponentActivity() {
             }
             val profileMood = Mood.entries.firstOrNull { it.name == profileMoodName } ?: Mood.HAPPY
             val profileLocale = AppLocale.fromCode(profileLocaleCode)
+
+            LaunchedEffect(pendingNotificationPulseType) {
+                val rawPulse = pendingNotificationPulseType ?: return@LaunchedEffect
+                PulseType.entries.firstOrNull { it.name == rawPulse }?.let { type ->
+                    pulseHapticPlayer.play(type, enabled = hapticEnabled)
+                }
+                incomingNotificationPulseType.value = null
+            }
+
+            LaunchedEffect(signedInUser?.uid, hasRemoteProfileDoc, isBackendConnected) {
+                val uid = signedInUser?.uid ?: return@LaunchedEffect
+                if (!hasRemoteProfileDoc || !isBackendConnected) return@LaunchedEffect
+                runCatching {
+                    FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                        lifecycleScope.launch {
+                            when (val res = userRepository.updateFcmToken(uid, token)) {
+                                is NecklaceResult.Success -> {
+                                    fcmStatusText = if (notificationsEnabled) {
+                                        "FCM aktif · token senkronize"
+                                    } else {
+                                        "Token senkronize · bildirim izni kapalı"
+                                    }
+                                }
+                                is NecklaceResult.Failure -> Unit
+                            }
+                        }
+                    }
+                }
+            }
 
             LaunchedEffect(recentPulses.firstOrNull()?.id) {
                 val newest = recentPulses.firstOrNull()
@@ -578,6 +636,17 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
+                                    notificationsEnabled = notificationsEnabled,
+                                    notificationStatusText = fcmStatusText,
+                                    onRequestNotificationPermission = {
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            notificationsEnabled = notificationManager.hasNotificationPermission()
+                                        }
+                                    },
+                                    pendingNotificationRoute = pendingNotificationRoute,
+                                    onConsumeNotificationRoute = { incomingNotificationRoute.value = null },
                                 )
                             }
                         }
@@ -597,6 +666,14 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         PairingCodePolicy.extractCodeFromUri(intent.dataString)?.let { code ->
             incomingPairCode.value = code
+            return
+        }
+        intent.getStringExtra(NotificationContract.EXTRA_ROUTE)?.let { rawRoute ->
+            val safeRoute = NotificationContract.resolveAllowedRoute(rawRoute, NeckplaceRoutes.HOME)
+            incomingNotificationRoute.value = safeRoute
+            intent.getStringExtra(NotificationContract.EXTRA_PULSE_TYPE)?.let { rawPulse ->
+                incomingNotificationPulseType.value = rawPulse
+            }
             return
         }
         val event = NdefMessageParser.parseLaunchUri(intent.dataString)
@@ -686,6 +763,11 @@ private fun NeckplaceAppShell(
     onCouplePaired: (Couple) -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
     onSaveRelationshipDates: (SharedTheme, RelationshipDates) -> Unit,
+    notificationsEnabled: Boolean,
+    notificationStatusText: String,
+    onRequestNotificationPermission: () -> Unit,
+    pendingNotificationRoute: String?,
+    onConsumeNotificationRoute: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -728,6 +810,15 @@ private fun NeckplaceAppShell(
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    LaunchedEffect(pendingNotificationRoute) {
+        val target = pendingNotificationRoute ?: return@LaunchedEffect
+        val safeTarget = NotificationContract.resolveAllowedRoute(target, NeckplaceRoutes.HOME)
+        navController.navigate(safeTarget) {
+            launchSingleTop = true
+        }
+        onConsumeNotificationRoute()
     }
 
     LaunchedEffect(entryState, pendingNfcEvent, currentRoute) {
@@ -896,6 +987,9 @@ private fun NeckplaceAppShell(
                     onEditDates = { showDatesSheet = true },
                     hapticEnabled = hapticEnabled,
                     onHapticEnabledChange = onHapticEnabledChange,
+                    notificationsEnabled = notificationsEnabled,
+                    notificationStatusText = notificationStatusText,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
                     onSignOut = onSignOut,
                 )
             }

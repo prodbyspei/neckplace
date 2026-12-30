@@ -883,6 +883,9 @@ fun SettingsScreen(
     onEditDates: () -> Unit = {},
     hapticEnabled: Boolean = true,
     onHapticEnabledChange: (Boolean) -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    notificationStatusText: String = "FCM kanalları hazır",
+    onRequestNotificationPermission: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -1008,6 +1011,41 @@ fun SettingsScreen(
                 checked = biometricEnabled,
                 onCheckedChange = { biometricEnabled = it },
             )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorder = notificationsEnabled,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.NotificationsNone,
+                    contentDescription = null,
+                    tint = if (notificationsEnabled) extended.success else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (notificationsEnabled) "Push Bildirimleri Açık" else "Push Bildirim İzni Kapalı",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (notificationsEnabled) extended.success else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = notificationStatusText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!notificationsEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                NeckplacePrimaryButton(
+                    text = "Bildirim İzni Ver",
+                    onClick = onRequestNotificationPermission,
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
