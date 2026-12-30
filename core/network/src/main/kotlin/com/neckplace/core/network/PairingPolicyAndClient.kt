@@ -64,6 +64,7 @@ interface PairingService {
     suspend fun createInvite(): NecklaceResult<InviteDetails>
     suspend fun pairByInviteCode(inviteCode: String): NecklaceResult<Couple>
     suspend fun pairByPairGroup(serialNo: String, rawUrl: String): NecklaceResult<Couple>
+    suspend fun archiveCouple(coupleId: String, confirmPhrase: String): NecklaceResult<Unit>
 }
 
 object PairingApiJsonCodec {
@@ -72,6 +73,9 @@ object PairingApiJsonCodec {
 
     fun encodePairByGroupRequest(serialNo: String, rawUrl: String): String =
         "{\"method\":\"PAIR_GROUP\",\"serialNo\":\"${escape(serialNo.trim())}\",\"rawUrl\":\"${escape(rawUrl.trim())}\"}"
+
+    fun encodeArchiveCoupleRequest(coupleId: String): String =
+        "{\"coupleId\":\"${escape(coupleId.trim())}\"}"
 
     fun decodeInviteDetails(rawBody: String, fallbackNowMillis: Long = System.currentTimeMillis()): NecklaceResult<InviteDetails> {
         val code = extractStringField(rawBody, "inviteCode")
@@ -186,6 +190,27 @@ class CloudRunPairingService(
         }
     }
 
+    override suspend fun archiveCouple(coupleId: String, confirmPhrase: String): NecklaceResult<Unit> {
+        val cleanId = coupleId.trim()
+        if (cleanId.isEmpty()) {
+            return NecklaceResult.Failure(NecklaceError.InvalidRequest("Arşivlenecek aktif bir eşleşme bulunamadı."))
+        }
+        CoupleArchivePolicy.validateConfirmation(confirmPhrase)?.let {
+            return NecklaceResult.Failure(it)
+        }
+        val body = PairingApiJsonCodec.encodeArchiveCoupleRequest(cleanId)
+        return when (val res = post(NeckplaceApiEndpoints.COUPLES_ARCHIVE, body, includeIdempotency = true)) {
+            is NecklaceResult.Success -> {
+                if (res.value.statusCode in 200..299) {
+                    NecklaceResult.Success(Unit)
+                } else {
+                    NecklaceResult.Failure(NecklaceApiJsonCodec.decodeErrorEnvelope(res.value.statusCode, res.value.body))
+                }
+            }
+            is NecklaceResult.Failure -> res
+        }
+    }
+
     private suspend fun post(
         path: String,
         body: String,
@@ -271,6 +296,16 @@ class DebugLocalPairingService(
                 totalScanCount = 2,
             ),
         )
+
+    override suspend fun archiveCouple(coupleId: String, confirmPhrase: String): NecklaceResult<Unit> {
+        if (coupleId.isBlank()) {
+            return NecklaceResult.Failure(NecklaceError.InvalidRequest("Aktif eşleşme bulunamadı."))
+        }
+        CoupleArchivePolicy.validateConfirmation(confirmPhrase)?.let {
+            return NecklaceResult.Failure(it)
+        }
+        return NecklaceResult.Success(Unit)
+    }
 }
 
 @Singleton

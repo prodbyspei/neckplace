@@ -886,6 +886,7 @@ fun SettingsScreen(
     notificationsEnabled: Boolean = true,
     notificationStatusText: String = "FCM kanalları hazır",
     onRequestNotificationPermission: () -> Unit = {},
+    onOpenArchiveAndExport: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -1078,6 +1079,40 @@ fun SettingsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenArchiveAndExport,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Veri Dışa Aktar & Bağ Yönetimi",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "JSON yedek al veya çift bağını güvenle arşivle",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "Veri ve bağ yönetimi",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
     }
 }
