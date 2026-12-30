@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
+import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.PulseDocumentMapper
@@ -707,9 +708,14 @@ private fun CertificateRow(label: String, value: String) {
 @Composable
 fun MemoriesScreen(
     onOpenScan: () -> Unit,
+    secretNotes: List<SecretNote> = emptyList(),
+    currentUid: String = "",
+    partnerDisplayName: String? = null,
+    onCreateSecretNote: () -> Unit = {},
+    onSecretNoteClick: (SecretNote) -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-    val subTabs = listOf("Tünel", "Kapsüller", "İstekler")
+    val subTabs = listOf("Tünel", "Not & Kapsül", "İstekler")
     val scroll = rememberScrollState()
 
     Column(
@@ -762,6 +768,8 @@ fun MemoriesScreen(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -803,6 +811,14 @@ fun MemoriesScreen(
                 }
             }
             1 -> {
+                SecretNotesSection(
+                    notes = secretNotes,
+                    currentUid = currentUid,
+                    partnerDisplayName = partnerDisplayName,
+                    onCreateNote = onCreateSecretNote,
+                    onNoteClick = onSecretNoteClick,
+                )
+                Spacer(modifier = Modifier.height(18.dp))
                 NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), accentBorder = true) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -820,32 +836,9 @@ fun MemoriesScreen(
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "14 Şubat 2027'de açılacak · 47 gün kaldı",
+                        text = "14 Şubat 2027'de açılacak · 46 gün kaldı (Gün 29'da aktif)",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), onClick = onOpenScan) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.MailOutline,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "NFC Kilitli Gizli Not",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Açmak için kolyeyi telefona yaklaştır →",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
