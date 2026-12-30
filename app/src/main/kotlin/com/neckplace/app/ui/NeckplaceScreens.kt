@@ -59,6 +59,7 @@ import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.TimeCapsule
+import com.neckplace.core.model.TimelineMemory
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.ui.components.CertificateHeroCard
@@ -709,11 +710,14 @@ private fun CertificateRow(label: String, value: String) {
 @Composable
 fun MemoriesScreen(
     onOpenScan: () -> Unit,
+    timelineMemories: List<TimelineMemory> = emptyList(),
     secretNotes: List<SecretNote> = emptyList(),
     timeCapsules: List<TimeCapsule> = emptyList(),
     currentTotalScans: Int = 0,
     currentUid: String = "",
     partnerDisplayName: String? = null,
+    onCreateMemory: () -> Unit = {},
+    onDeleteMemory: (TimelineMemory) -> Unit = {},
     onCreateSecretNote: () -> Unit = {},
     onSecretNoteClick: (SecretNote) -> Unit = {},
     onCreateTimeCapsule: () -> Unit = {},
@@ -784,36 +788,13 @@ fun MemoriesScreen(
 
         when (selectedTab) {
             0 -> {
-                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionOverlineLabel(text = "14 EYLÜL 2026 · #SEYAHAT")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Kapadokya Gün Doğumu",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Örnek anı kartı — Faz 4'te gerçek fotoğraf, sesli not ve Firestore bağlantısı eklenecek.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.MusicNote,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Günün şarkısı hazır",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
+                TimelineSection(
+                    items = timelineMemories,
+                    currentUid = currentUid,
+                    partnerDisplayName = partnerDisplayName,
+                    onCreateMemory = onCreateMemory,
+                    onDeleteMemory = onDeleteMemory,
+                )
             }
             1 -> {
                 SecretNotesSection(
