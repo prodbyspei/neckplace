@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
@@ -47,12 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
@@ -68,15 +71,16 @@ fun HomeScreen(
     onOpenScan: () -> Unit,
     currentMoodLabel: String = "Mutlu",
     onEditMood: () -> Unit = {},
-    isPaired: Boolean = false,
+    dashboard: HomeDashboardState = HomeDashboardState(),
     onOpenPairing: () -> Unit = {},
-    daysTogetherLabel: String = "342 Gün",
-    daysTogetherSubtitle: String = "Birlikte geçen zaman (örnek veri)",
     onEditDates: () -> Unit = {},
+    onOpenCertificate: () -> Unit = {},
+    onPulseSent: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
+    val extended = NeckplaceThemeTokens.extendedColors
 
     Column(
         modifier = Modifier
@@ -107,7 +111,7 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(28.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         Column(
             modifier = Modifier
@@ -117,13 +121,13 @@ fun HomeScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = daysTogetherLabel,
+                text = dashboard.daysTogetherLabel,
                 style = MaterialTheme.typography.displayLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = daysTogetherSubtitle,
+                text = dashboard.daysTogetherSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -139,18 +143,27 @@ fun HomeScreen(
                 onClick = onEditMood,
             )
             PairingStatusPill(
-                isPaired = isPaired,
+                isPaired = dashboard.isPaired,
                 onClick = onOpenPairing,
             )
         }
 
-        Spacer(modifier = Modifier.height(22.dp))
+        if (dashboard.isPaired) {
+            Spacer(modifier = Modifier.height(16.dp))
+            PartnerDashboardCard(
+                dashboard = dashboard,
+                onClick = onOpenPairing,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
 
         PulseGlowRing(
-            size = 208.dp,
+            size = 196.dp,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 pulseCount += 1
+                onPulseSent()
             },
         )
         Text(
@@ -163,7 +176,7 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -171,45 +184,65 @@ fun HomeScreen(
         ) {
             NeckplaceMetalCard(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Son Bağlantı",
+                    text = dashboard.lastTouchTitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "12 dk önce",
+                    text = dashboard.lastTouchLabel,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "● Aktif",
+                    text = dashboard.lastTouchStatusLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = NeckplaceThemeTokens.extendedColors.success,
+                    color = if (dashboard.lastTouchActive) {
+                        extended.success
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             NeckplaceMetalCard(modifier = Modifier.weight(1f), accentBorder = true, onClick = onOpenScan) {
                 Text(
-                    text = "Bekleyen Not",
+                    text = dashboard.quickNoteTitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "1 Gizli Not",
+                    text = dashboard.quickNoteLabel,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "NFC ile aç →",
+                    text = dashboard.quickNoteSubtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
 
-        if (!isPaired) {
+        Spacer(modifier = Modifier.height(12.dp))
+
+        QuickActionsRow(
+            onOpenScan = onOpenScan,
+            onEditDates = onEditDates,
+            onOpenCertificate = onOpenCertificate,
+        )
+
+        if (!dashboard.isPaired) {
             Spacer(modifier = Modifier.height(14.dp))
             PairingInviteBannerCard(onClick = onOpenPairing)
         }
@@ -223,7 +256,7 @@ fun HomeScreen(
             ) {
                 SectionOverlineLabel(text = "GÜNÜN SORUSU")
                 Text(
-                    text = "Seri: 14",
+                    text = dashboard.streakLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -239,6 +272,142 @@ fun HomeScreen(
                 text = "İkiniz de yanıtladığınızda cevaplar açılır.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PartnerDashboardCard(
+    dashboard: HomeDashboardState,
+    onClick: () -> Unit,
+) {
+    val extended = NeckplaceThemeTokens.extendedColors
+    val primary = MaterialTheme.colorScheme.primary
+    NeckplaceMetalCard(
+        modifier = Modifier.fillMaxWidth(),
+        accentBorder = dashboard.isCoupleActive,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = dashboard.partnerInitials ?: "NP",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = primary,
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = dashboard.partnerDisplayName ?: "Partner Bağlı",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = dashboard.partnerStatusLabel ?: "Ortak tema: ${dashboard.sharedThemeLabel}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, extended.hairline),
+            ) {
+                Text(
+                    text = dashboard.partnerMoodLabel ?: "${dashboard.totalScanCount} okutma",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsRow(
+    onOpenScan: () -> Unit,
+    onEditDates: () -> Unit,
+    onOpenCertificate: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        QuickActionChip(
+            label = "NFC Tara",
+            icon = Icons.Outlined.Nfc,
+            modifier = Modifier.weight(1f),
+            onClick = onOpenScan,
+        )
+        QuickActionChip(
+            label = "Özel Günler",
+            icon = Icons.Outlined.CalendarToday,
+            modifier = Modifier.weight(1f),
+            onClick = onEditDates,
+        )
+        QuickActionChip(
+            label = "Sertifika",
+            icon = Icons.Outlined.AutoAwesome,
+            modifier = Modifier.weight(1f),
+            onClick = onOpenCertificate,
+        )
+    }
+}
+
+@Composable
+private fun QuickActionChip(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val extended = NeckplaceThemeTokens.extendedColors
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, extended.hairline),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
