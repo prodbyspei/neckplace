@@ -57,6 +57,7 @@ import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
+import com.neckplace.app.ui.CreateTimeCapsuleSheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MoodQuickPickerSheet
@@ -71,6 +72,7 @@ import com.neckplace.app.ui.RelationshipDatesSheet
 import com.neckplace.app.ui.RevealSecretNoteSheet
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
+import com.neckplace.app.ui.ViewTimeCapsuleSheet
 import com.neckplace.app.ui.displayLabelTr
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.AuthRepository
@@ -85,6 +87,8 @@ import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.model.TimeCapsule
+import com.neckplace.core.model.UnlockType
 import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunPairingFactory
@@ -95,6 +99,7 @@ import com.neckplace.core.network.CoupleDataExportBuilder
 import java.time.Instant
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
+import com.neckplace.core.network.FirestoreCapsuleRepository
 import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreNoteRepository
@@ -156,6 +161,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var noteRepository: FirestoreNoteRepository
+
+    @Inject
+    lateinit var capsuleRepository: FirestoreCapsuleRepository
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -246,9 +254,14 @@ class MainActivity : ComponentActivity() {
                 noteRepository.observeNotes(activeCoupleId)
             }
             val secretNotes by notesFlow.collectAsState(initial = emptyList())
+            val capsulesFlow = remember(activeCoupleId) {
+                capsuleRepository.observeCapsules(activeCoupleId)
+            }
+            val timeCapsules by capsulesFlow.collectAsState(initial = emptyList())
             LaunchedEffect(activeCoupleId) {
                 if (BuildConfig.DEBUG && (activeCoupleId.isBlank() || activeCoupleId.startsWith("cpl_debug_") || activeCoupleId.startsWith("cpl_pair_"))) {
                     noteRepository.seedDebugPreviewNoteIfEmpty()
+                    capsuleRepository.seedDebugPreviewCapsuleIfEmpty()
                 }
             }
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
@@ -556,6 +569,7 @@ class MainActivity : ComponentActivity() {
                                         coupleRepository.recordLocalCouple(null)
                                         pulseRepository.clearLocalPulses()
                                         noteRepository.clearLocalNotes()
+                                        capsuleRepository.clearLocalCapsules()
                                         lifecycleScope.launch {
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -671,6 +685,23 @@ class MainActivity : ComponentActivity() {
                                             ).show()
                                         }
                                     },
+                                    timeCapsules = timeCapsules,
+                                    onCreateTimeCapsule = { title, body, mediaUrl, unlockType, unlockAtMillis, unlockScanTarget, currentScans ->
+                                        capsuleRepository.createCapsule(
+                                            coupleId = observedCouple?.coupleId,
+                                            creatorUid = activeOwnerUid,
+                                            title = title,
+                                            body = body,
+                                            mediaUrl = mediaUrl,
+                                            unlockType = unlockType,
+                                            unlockAtEpochMillis = unlockAtMillis,
+                                            unlockScanTarget = unlockScanTarget,
+                                            currentTotalScans = currentScans,
+                                        )
+                                    },
+                                    onLoadCapsulePayload = { capsule ->
+                                        capsuleRepository.loadCapsulePayload(observedCouple?.coupleId, capsule)
+                                    },
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
@@ -682,6 +713,7 @@ class MainActivity : ComponentActivity() {
                                         coupleRepository.recordLocalCouple(null)
                                         pulseRepository.clearLocalPulses()
                                         noteRepository.clearLocalNotes()
+                                        capsuleRepository.clearLocalCapsules()
                                         Toast.makeText(
                                             this@MainActivity,
                                             "Çift bağı arşivlendi. Kolyen yeni eşleşmeye hazır.",
@@ -854,6 +886,17 @@ private fun NeckplaceAppShell(
     onLoadNotePayload: suspend (SecretNote) -> NecklaceResult<Pair<String?, String?>>,
     onMarkNoteOpened: suspend (SecretNote) -> Unit,
     onNecklaceScannedForReveal: () -> Unit,
+    timeCapsules: List<TimeCapsule>,
+    onCreateTimeCapsule: suspend (
+        title: String,
+        body: String,
+        mediaUrl: String?,
+        unlockType: UnlockType,
+        unlockAtEpochMillis: Long?,
+        unlockScanTarget: Int?,
+        currentTotalScans: Int,
+    ) -> NecklaceResult<TimeCapsule>,
+    onLoadCapsulePayload: suspend (TimeCapsule) -> NecklaceResult<Pair<String?, String?>>,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -881,11 +924,21 @@ private fun NeckplaceAppShell(
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
     var selectedNoteForRevealId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateCapsuleSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedCapsuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
     val lastPulseEpochMillis = recentPulses.maxOfOrNull { it.createdAtEpochMillis }
     val totalNecklaceScans = myNecklaces.sumOf { it.scanCount }
+    val isRemoteCouple = activeCouple != null &&
+        !activeCouple.coupleId.startsWith("cpl_debug_") &&
+        !activeCouple.coupleId.startsWith("cpl_pair_")
+    val effectiveTotalScans = if (isRemoteCouple) {
+        activeCouple!!.totalScanCount
+    } else {
+        totalNecklaceScans
+    }
     val dashboard = CoupleDashboardMapper.buildDashboardState(
         couple = activeCouple,
         partnerProfile = partnerProfile,
@@ -1026,6 +1079,36 @@ private fun NeckplaceAppShell(
         )
     }
 
+    if (showCreateCapsuleSheet) {
+        CreateTimeCapsuleSheet(
+            currentTotalScans = effectiveTotalScans,
+            onSubmit = { title, body, mediaUrl, unlockType, unlockAtMillis, unlockScanTarget ->
+                onCreateTimeCapsule(
+                    title,
+                    body,
+                    mediaUrl,
+                    unlockType,
+                    unlockAtMillis,
+                    unlockScanTarget,
+                    effectiveTotalScans,
+                )
+            },
+            onDismiss = { showCreateCapsuleSheet = false },
+        )
+    }
+
+    val selectedCapsule = timeCapsules.firstOrNull { it.id == selectedCapsuleId }
+    if (selectedCapsule != null) {
+        ViewTimeCapsuleSheet(
+            capsule = selectedCapsule,
+            currentUid = currentUid,
+            partnerDisplayName = partnerProfile?.displayName,
+            currentTotalScans = effectiveTotalScans,
+            onLoadPayload = onLoadCapsulePayload,
+            onDismiss = { selectedCapsuleId = null },
+        )
+    }
+
     val activeRitualSerial = pairRitualSerial
     val activeRitualRawUrl = pairRitualRawUrl
     if (activeRitualSerial != null && activeRitualRawUrl != null) {
@@ -1130,10 +1213,14 @@ private fun NeckplaceAppShell(
                 MemoriesScreen(
                     onOpenScan = openScan,
                     secretNotes = secretNotes,
+                    timeCapsules = timeCapsules,
+                    currentTotalScans = effectiveTotalScans,
                     currentUid = currentUid,
                     partnerDisplayName = partnerProfile?.displayName,
                     onCreateSecretNote = { showCreateNoteSheet = true },
                     onSecretNoteClick = { note -> selectedNoteForRevealId = note.id },
+                    onCreateTimeCapsule = { showCreateCapsuleSheet = true },
+                    onTimeCapsuleClick = { capsule -> selectedCapsuleId = capsule.id },
                 )
             }
             composable(NeckplaceRoutes.SETTINGS) {

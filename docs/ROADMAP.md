@@ -138,7 +138,7 @@ flowchart LR
 ### Faz 4 — Zengin Çift Deneyimleri (Gün 27–35)
 - [x] **Gün 27 — Gizli Mesaj (NFC Reveal):** Partnerin kolyeyi okutunca açabileceği sürpriz metin notları ve zarf/ışık açılış animasyonu. *(Tamamlandı — 30 Aralık 2026, `SecretNoteDocumentMapper`, `FirestoreNoteRepository`, `CreateSecretNoteSheet`, animasyonlu `RevealSecretNoteSheet` & canlı ruleset `9f4ee93a`)*
 - [x] **Gün 28 — Fotoğraf & Sesli Notlar:** Kayıt/yükleme, depolama optimizasyonu, dalga formlu Media3 ses oynatıcı. *(Tamamlandı — 30 Aralık 2026, `MediaNotePolicy`, `createMediaNote`, `WaveformAudioPlayerCard` (Media3 ExoPlayer) & `PhotoNotePreviewCard`)*
-- [ ] **Gün 29 — Zaman Kapsülü:** Belirli tarihte (yıldönümü/doğum günü) veya belirli okutma sayısında kilidi açılan mesajlar.
+- [x] **Gün 29 — Zaman Kapsülü:** Belirli tarihte (yıldönümü/doğum günü) veya belirli okutma sayısında kilidi açılan mesajlar. *(Tamamlandı — 30 Aralık 2026, `TimeCapsuleDocumentMapper`, `FirestoreCapsuleRepository`, `TimeCapsulesSection`, `CreateTimeCapsuleSheet` & `ViewTimeCapsuleSheet`)*
 - [ ] **Gün 30 — Ortak Anı Zaman Tüneli:** Kronolojik anı listesi, fotoğraf galerisi, kategori filtreleri ve yeni anı ekleme.
 - [ ] **Gün 31 — Anı Detay & Çevrimdışı Önbellek:** Anıya tepki/yorum ekleme ve Room ile internetsiz görüntüleme.
 - [ ] **Gün 32 — Özel Günler & Hatırlatmalar:** Aylık/yıllık dönüm sayaçları, doğum günü ve akıllı geri sayım bildirimleri.
