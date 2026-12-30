@@ -33,7 +33,8 @@ class MilestoneReminderScheduler(context: Context) {
                 daysBefore = daysBefore,
             )?.let { triggerMillis -> milestone to triggerMillis }
         }
-        if (nextScheduled == null || alarmManager == null) {
+        val manager = alarmManager
+        if (nextScheduled == null || manager == null) {
             cancel()
             return
         }
@@ -48,7 +49,7 @@ class MilestoneReminderScheduler(context: Context) {
             body = body,
         )
         runCatching {
-            alarmManager.setAndAllowWhileIdle(
+            manager.setAndAllowWhileIdle(
                 AlarmManager.RTC_WAKEUP,
                 triggerMillis,
                 pendingIntent,
