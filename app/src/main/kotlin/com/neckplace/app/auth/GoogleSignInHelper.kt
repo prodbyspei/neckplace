@@ -80,11 +80,14 @@ object GoogleSignInHelper {
                 NecklaceError.InvalidRequest("Google oturum belirteci okunamadı."),
             )
         } catch (e: GetCredentialException) {
-            NecklaceResult.Failure(
-                NecklaceError.InternalError(
-                    e.message?.takeIf { it.isNotBlank() } ?: "Google girişi tamamlanamadı.",
-                ),
-            )
+            val raw = e.message.orEmpty()
+            val friendly = when {
+                raw.contains("28444") || raw.contains("DEVELOPER_ERROR", ignoreCase = true) ->
+                    "Google girişi için Firebase Console'da SHA-1 parmak izi tanımlanmalı. Şimdilik Debug Önizleme modunu kullanabilirsin."
+                raw.isNotBlank() -> raw
+                else -> "Google girişi tamamlanamadı."
+            }
+            NecklaceResult.Failure(NecklaceError.InternalError(friendly))
         }
     }
 

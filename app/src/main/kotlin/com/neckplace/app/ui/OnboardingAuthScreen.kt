@@ -217,28 +217,46 @@ fun OnboardingAuthScreen(
                     },
                 )
             } else {
-                NeckplacePrimaryButton(
-                    text = if (isSigningIn) "Giriş yapılıyor..." else "Google ile Devam Et",
-                    enabled = !isSigningIn,
-                    onClick = {
-                        onOnboardingCompleted()
-                        onGoogleSignIn()
-                    },
-                )
-                if (showDebugPreviewOption) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    NeckplaceSecondaryButton(
-                        text = "Önizleme Modunda Devam Et (Debug)",
+                if (isBackendConnected) {
+                    NeckplacePrimaryButton(
+                        text = if (isSigningIn) "Giriş yapılıyor..." else "Google ile Devam Et",
+                        enabled = !isSigningIn,
                         onClick = {
                             onOnboardingCompleted()
-                            onDebugPreviewSignIn()
+                            onGoogleSignIn()
                         },
                     )
-                }
-                if (!isBackendConnected) {
+                    if (showDebugPreviewOption) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        NeckplaceSecondaryButton(
+                            text = "Önizleme Modunda Devam Et (Debug)",
+                            onClick = {
+                                onOnboardingCompleted()
+                                onDebugPreviewSignIn()
+                            },
+                        )
+                    }
+                } else {
+                    if (showDebugPreviewOption) {
+                        NeckplacePrimaryButton(
+                            text = "Önizleme Modunda Devam Et",
+                            onClick = {
+                                onOnboardingCompleted()
+                                onDebugPreviewSignIn()
+                            },
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+                    NeckplaceSecondaryButton(
+                        text = "Google Girişi (Yapılandırma Bekleniyor)",
+                        onClick = {
+                            onOnboardingCompleted()
+                            onGoogleSignIn()
+                        },
+                    )
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Yerel önizleme derlemesi: gerçek Google girişi için google-services.json gerekir.",
+                        text = "Bu derleme yerel önizleme modunda. Kolyeni ve ekranları denemek için yukarıdaki Önizleme düğmesini kullanabilirsin.",
                         modifier = Modifier.fillMaxWidth(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
