@@ -144,7 +144,7 @@ flowchart LR
 - [x] **Gün 32 — Özel Günler & Hatırlatmalar:** Aylık/yıllık dönüm sayaçları, doğum günü ve akıllı geri sayım bildirimleri. *(Tamamlandı — 30 Aralık 2026, `MilestonesCalculator`, `MilestoneReminderPreferences`, `MilestoneReminderScheduler`, `UpcomingMilestoneCard` & `MilestonesAndRemindersSheet`)*
 - [x] **Gün 33 — Günlük Çift Sorusu & Streak:** Her gün 1 ortak soru; iki taraf da yanıtlayınca açılan cevaplar ve seri takibi. *(Tamamlandı — 30 Aralık 2026, `DailyQuestionDocumentMapper`, `FirestoreDailyQuestionRepository`, `DailyQuestionCard` & Blind Reveal `DailyQuestionSheet`)*
 - [x] **Gün 34 — Ortak Hayal Panosu & İstek Listesi:** Gidilecek yerler, izlenecek filmler, yapılacak aktiviteler (tamamlandı işaretleme ile). *(Tamamlandı — 30 Aralık 2026, `WishDocumentMapper`, `FirestoreWishRepository`, `WishBoardSection` & `CreateWishSheet`)*
-- [ ] **Gün 35 — "Günün Şarkımız" & Konum Anıları:** Müzik bağlantısı paylaşımı ve tamamen izinli/opsiyonel anı haritası pinleri.
+- [x] **Gün 35 — "Günün Şarkımız" & Konum Anıları:** Müzik bağlantısı paylaşımı ve tamamen izinli/opsiyonel anı haritası pinleri. *(Tamamlandı — 30 Aralık 2026 — Faz 4 tamamlandı!)*
 
 ### Faz 5 — Android Sistem Derinliği & Cila (Gün 36–40)
 - [ ] **Gün 36 — Ana Ekran Widget'ları (Glance):** Gün sayacı, partner ruh hali ve tek dokunuşla "Seni Düşünüyorum" butonu.

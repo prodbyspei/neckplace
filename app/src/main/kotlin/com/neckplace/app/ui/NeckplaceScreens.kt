@@ -65,6 +65,7 @@ import com.neckplace.core.network.DailyQuestionState
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.MilestoneCountdown
 import com.neckplace.core.network.PulseDocumentMapper
+import com.neckplace.core.network.SongOfDay
 import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
@@ -94,6 +95,8 @@ fun HomeScreen(
     onOpenMilestones: () -> Unit = {},
     dailyQuestionState: DailyQuestionState? = null,
     onOpenDailyQuestion: () -> Unit = {},
+    songOfDay: SongOfDay? = null,
+    onEditSongOfDay: () -> Unit = {},
 ) {
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
@@ -314,6 +317,12 @@ fun HomeScreen(
                 onClick = onOpenDailyQuestion,
             )
         }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        SongOfDayCard(
+            song = songOfDay,
+            onEditSong = onEditSongOfDay,
+        )
 
         if (recentPulses.isNotEmpty()) {
             Spacer(modifier = Modifier.height(14.dp))
