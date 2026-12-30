@@ -63,8 +63,10 @@ import com.neckplace.core.model.Mood
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.AppLocale
+import com.neckplace.core.network.CloudRunVerificationFactory
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreUserRepository
+import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.ui.theme.NeckplaceTheme
@@ -104,6 +106,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var userRepository: FirestoreUserRepository
 
+    @Inject
+    lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
+
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,6 +117,7 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
         val backendStatusText = firebaseRuntime.environment.statusSummary()
         val isBackendConnected = firebaseRuntime.isConnected
+        val cloudRunVerifier: TagVerificationService = cloudRunVerificationFactory.create()
 
         setContent {
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
@@ -340,6 +346,7 @@ class MainActivity : ComponentActivity() {
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
                                         }
                                     },
+                                    cloudRunVerifier = cloudRunVerifier,
                                 )
                             }
                         }
@@ -420,6 +427,7 @@ private fun NeckplaceAppShell(
     profileErrorMessage: String?,
     onSaveProfile: (String, String?, Mood, AppLocale, () -> Unit) -> Unit,
     onSignOut: () -> Unit,
+    cloudRunVerifier: TagVerificationService,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -588,6 +596,7 @@ private fun NeckplaceAppShell(
                     onClose = { navController.popBackStack() },
                     initialEvent = pendingNfcEvent,
                     onConsumeInitialEvent = onConsumePendingNfc,
+                    cloudRunVerifier = cloudRunVerifier,
                 )
             }
         }
