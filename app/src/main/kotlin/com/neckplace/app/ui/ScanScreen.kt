@@ -77,6 +77,7 @@ fun ScanScreen(
     cloudRunVerifier: TagVerificationService? = null,
     onNecklaceClaimed: (com.neckplace.core.model.Necklace) -> Unit = {},
     onStartPairRitual: (serialNo: String, rawUrl: String) -> Unit = { _, _ -> },
+    onNecklaceScannedForReveal: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -150,6 +151,8 @@ fun ScanScreen(
                                     outcome.necklace.serialNo,
                                     request.payload.rawUrl,
                                 )
+                                ScanAction.PARTNER_ACTIONS, ScanAction.SELF_ACTIONS ->
+                                    onNecklaceScannedForReveal()
                                 else -> Unit
                             }
                         }

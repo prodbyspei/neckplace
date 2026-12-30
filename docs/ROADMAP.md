@@ -136,7 +136,7 @@ flowchart LR
 - [x] **Gün 26 — Bağ Koparma & Arşiv:** Güvenli ayrılma onayı, paylaşılan veriyi dışa aktarma veya temizleme, kolyeyi yeni eşleşmeye hazır hale getirme. *(Tamamlandı — 30 Aralık 2026 — Faz 3 tamamlandı!)*
 
 ### Faz 4 — Zengin Çift Deneyimleri (Gün 27–35)
-- [ ] **Gün 27 — Gizli Mesaj (NFC Reveal):** Partnerin kolyeyi okutunca açabileceği sürpriz metin notları ve zarf/ışık açılış animasyonu.
+- [x] **Gün 27 — Gizli Mesaj (NFC Reveal):** Partnerin kolyeyi okutunca açabileceği sürpriz metin notları ve zarf/ışık açılış animasyonu. *(Tamamlandı — 30 Aralık 2026, `SecretNoteDocumentMapper`, `FirestoreNoteRepository`, `CreateSecretNoteSheet`, animasyonlu `RevealSecretNoteSheet` & canlı ruleset `9f4ee93a`)*
 - [ ] **Gün 28 — Fotoğraf & Sesli Notlar:** Kayıt/yükleme, depolama optimizasyonu, dalga formlu Media3 ses oynatıcı.
 - [ ] **Gün 29 — Zaman Kapsülü:** Belirli tarihte (yıldönümü/doğum günü) veya belirli okutma sayısında kilidi açılan mesajlar.
 - [ ] **Gün 30 — Ortak Anı Zaman Tüneli:** Kronolojik anı listesi, fotoğraf galerisi, kategori filtreleri ve yeni anı ekleme.

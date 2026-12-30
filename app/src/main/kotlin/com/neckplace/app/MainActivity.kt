@@ -56,6 +56,7 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.CoupleArchiveAndExportSheet
+import com.neckplace.app.ui.CreateSecretNoteSheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MoodQuickPickerSheet
@@ -67,6 +68,7 @@ import com.neckplace.app.ui.PairRitualSheet
 import com.neckplace.app.ui.PairingBottomSheet
 import com.neckplace.app.ui.ProfileSetupScreen
 import com.neckplace.app.ui.RelationshipDatesSheet
+import com.neckplace.app.ui.RevealSecretNoteSheet
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.displayLabelTr
@@ -80,6 +82,7 @@ import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
 import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
+import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
@@ -93,6 +96,7 @@ import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
+import com.neckplace.core.network.FirestoreNoteRepository
 import com.neckplace.core.network.FirestorePulseRepository
 import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.network.NotificationContract
@@ -148,6 +152,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var pulseRepository: FirestorePulseRepository
+
+    @Inject
+    lateinit var noteRepository: FirestoreNoteRepository
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -234,6 +241,15 @@ class MainActivity : ComponentActivity() {
                 pulseRepository.observePulses(activeCoupleId)
             }
             val recentPulses by pulsesFlow.collectAsState(initial = emptyList())
+            val notesFlow = remember(activeCoupleId) {
+                noteRepository.observeNotes(activeCoupleId)
+            }
+            val secretNotes by notesFlow.collectAsState(initial = emptyList())
+            LaunchedEffect(activeCoupleId) {
+                if (BuildConfig.DEBUG && (activeCoupleId.isBlank() || activeCoupleId.startsWith("cpl_debug_") || activeCoupleId.startsWith("cpl_pair_"))) {
+                    noteRepository.seedDebugPreviewNoteIfEmpty()
+                }
+            }
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
             val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
             val partnerObsFlow = remember(partnerUid) {
@@ -538,6 +554,7 @@ class MainActivity : ComponentActivity() {
                                         lastAutoPlayedPulseId = null
                                         coupleRepository.recordLocalCouple(null)
                                         pulseRepository.clearLocalPulses()
+                                        noteRepository.clearLocalNotes()
                                         lifecycleScope.launch {
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -624,6 +641,33 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
+                                    secretNotes = secretNotes,
+                                    onCreateSecretNote = { title, body, requireNfc ->
+                                        noteRepository.createTextNote(
+                                            coupleId = observedCouple?.coupleId,
+                                            authorUid = activeOwnerUid,
+                                            title = title,
+                                            body = body,
+                                            requireNfcReveal = requireNfc,
+                                        )
+                                    },
+                                    onLoadNotePayload = { note ->
+                                        noteRepository.loadNotePayload(observedCouple?.coupleId, note)
+                                    },
+                                    onMarkNoteOpened = { note ->
+                                        pulseHapticPlayer.play(PulseType.HUG, enabled = hapticEnabled)
+                                        noteRepository.markNoteOpened(observedCouple?.coupleId, note.id)
+                                    },
+                                    onNecklaceScannedForReveal = {
+                                        if (BuildConfig.DEBUG) {
+                                            noteRepository.unlockLocalPreviewNotes()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "NFC doğrulandı! Kilitli gizli not mührü açıldı.",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        }
+                                    },
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
@@ -634,6 +678,7 @@ class MainActivity : ComponentActivity() {
                                         lastAutoPlayedPulseId = null
                                         coupleRepository.recordLocalCouple(null)
                                         pulseRepository.clearLocalPulses()
+                                        noteRepository.clearLocalNotes()
                                         Toast.makeText(
                                             this@MainActivity,
                                             "Çift bağı arşivlendi. Kolyen yeni eşleşmeye hazır.",
@@ -795,6 +840,11 @@ private fun NeckplaceAppShell(
     recentPulses: List<PulseEvent>,
     onSendPulse: () -> Unit,
     onPulseEventClick: (PulseEvent) -> Unit,
+    secretNotes: List<SecretNote>,
+    onCreateSecretNote: suspend (title: String?, body: String, requireNfc: Boolean) -> NecklaceResult<SecretNote>,
+    onLoadNotePayload: suspend (SecretNote) -> NecklaceResult<Pair<String?, String?>>,
+    onMarkNoteOpened: suspend (SecretNote) -> Unit,
+    onNecklaceScannedForReveal: () -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -820,6 +870,8 @@ private fun NeckplaceAppShell(
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
+    var selectedNoteForRevealId by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -945,6 +997,26 @@ private fun NeckplaceAppShell(
         )
     }
 
+    if (showCreateNoteSheet) {
+        CreateSecretNoteSheet(
+            onSubmit = onCreateSecretNote,
+            onDismiss = { showCreateNoteSheet = false },
+        )
+    }
+
+    val selectedNoteForReveal = secretNotes.firstOrNull { it.id == selectedNoteForRevealId }
+    if (selectedNoteForReveal != null) {
+        RevealSecretNoteSheet(
+            note = selectedNoteForReveal,
+            currentUid = currentUid,
+            partnerDisplayName = partnerProfile?.displayName,
+            onLoadPayload = onLoadNotePayload,
+            onMarkOpened = onMarkNoteOpened,
+            onOpenScan = openScan,
+            onDismiss = { selectedNoteForRevealId = null },
+        )
+    }
+
     val activeRitualSerial = pairRitualSerial
     val activeRitualRawUrl = pairRitualRawUrl
     if (activeRitualSerial != null && activeRitualRawUrl != null) {
@@ -1046,7 +1118,14 @@ private fun NeckplaceAppShell(
                 )
             }
             composable(NeckplaceRoutes.MEMORIES) {
-                MemoriesScreen(onOpenScan = openScan)
+                MemoriesScreen(
+                    onOpenScan = openScan,
+                    secretNotes = secretNotes,
+                    currentUid = currentUid,
+                    partnerDisplayName = partnerProfile?.displayName,
+                    onCreateSecretNote = { showCreateNoteSheet = true },
+                    onSecretNoteClick = { note -> selectedNoteForRevealId = note.id },
+                )
             }
             composable(NeckplaceRoutes.SETTINGS) {
                 SettingsScreen(
@@ -1128,6 +1207,7 @@ private fun NeckplaceAppShell(
                         pairRitualSerial = serial
                         pairRitualRawUrl = rawUrl
                     },
+                    onNecklaceScannedForReveal = onNecklaceScannedForReveal,
                 )
             }
         }
