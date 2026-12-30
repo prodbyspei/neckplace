@@ -515,6 +515,7 @@ fun SettingsScreen(
     isBackendConnected: Boolean = false,
     accountDisplayName: String = "Önizleme Kullanıcısı",
     accountStatusLabel: String = "Yerel oturum",
+    onEditProfile: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -560,6 +561,11 @@ fun SettingsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
+            NeckplacePrimaryButton(
+                text = "Profil & Dil Düzenle",
+                onClick = onEditProfile,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             NeckplaceSecondaryButton(
                 text = "Çıkış Yap",
                 onClick = onSignOut,
