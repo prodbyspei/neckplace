@@ -97,24 +97,48 @@ class FirestoreNoteRepository @Inject constructor(
         title: String?,
         body: String,
         requireNfcReveal: Boolean,
+    ): NecklaceResult<SecretNote> = createMediaNote(
+        coupleId = coupleId,
+        authorUid = authorUid,
+        title = title,
+        body = body,
+        mediaType = NoteMediaType.TEXT,
+        mediaUrl = null,
+        requireNfcReveal = requireNfcReveal,
+    )
+
+    suspend fun createMediaNote(
+        coupleId: String?,
+        authorUid: String,
+        title: String?,
+        body: String,
+        mediaType: NoteMediaType,
+        mediaUrl: String?,
+        requireNfcReveal: Boolean,
     ): NecklaceResult<SecretNote> {
-        SecretNoteDocumentMapper.validateNoteDraft(
+        MediaNotePolicy.validateMediaNote(
             title = title,
             body = body,
-            mediaType = NoteMediaType.TEXT,
-            mediaUrl = null,
+            mediaType = mediaType,
+            mediaUrl = mediaUrl,
         )?.let { return NecklaceResult.Failure(it) }
 
         val cleanTitle = title?.trim()?.takeIf { it.isNotEmpty() }
         val cleanBody = body.trim()
+        val cleanMediaUrl = if (mediaType == NoteMediaType.TEXT) {
+            null
+        } else {
+            MediaNotePolicy.sanitizeStrictHttpsUrl(mediaUrl)
+        }
         val nowMillis = System.currentTimeMillis()
         val localNote = SecretNote(
             id = "note_local_${UUID.randomUUID().toString().take(8)}",
             authorUid = authorUid,
             title = cleanTitle,
-            mediaType = NoteMediaType.TEXT,
+            mediaType = mediaType,
             requireNfcReveal = requireNfcReveal,
             body = cleanBody,
+            mediaUrl = cleanMediaUrl,
             createdAtEpochMillis = nowMillis,
         )
 
@@ -139,7 +163,7 @@ class FirestoreNoteRepository @Inject constructor(
                 SecretNoteDocumentMapper.buildCreateNoteMetadata(
                     authorUid = authorUid,
                     title = cleanTitle,
-                    mediaType = NoteMediaType.TEXT,
+                    mediaType = mediaType,
                     requireNfcReveal = requireNfcReveal,
                     serverTimestamp = serverTime,
                 ),
@@ -149,8 +173,8 @@ class FirestoreNoteRepository @Inject constructor(
                 SecretNoteDocumentMapper.buildCreateNotePayload(
                     authorUid = authorUid,
                     body = cleanBody,
-                    mediaType = NoteMediaType.TEXT,
-                    mediaUrl = null,
+                    mediaType = mediaType,
+                    mediaUrl = cleanMediaUrl,
                     serverTimestamp = serverTime,
                 ),
             )

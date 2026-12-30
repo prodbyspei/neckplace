@@ -80,6 +80,7 @@ import com.neckplace.core.model.Mood
 import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
+import com.neckplace.core.model.NoteMediaType
 import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
@@ -642,12 +643,14 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     secretNotes = secretNotes,
-                                    onCreateSecretNote = { title, body, requireNfc ->
-                                        noteRepository.createTextNote(
+                                    onCreateSecretNote = { title, body, mediaType, mediaUrl, requireNfc ->
+                                        noteRepository.createMediaNote(
                                             coupleId = observedCouple?.coupleId,
                                             authorUid = activeOwnerUid,
                                             title = title,
                                             body = body,
+                                            mediaType = mediaType,
+                                            mediaUrl = mediaUrl,
                                             requireNfcReveal = requireNfc,
                                         )
                                     },
@@ -841,7 +844,13 @@ private fun NeckplaceAppShell(
     onSendPulse: () -> Unit,
     onPulseEventClick: (PulseEvent) -> Unit,
     secretNotes: List<SecretNote>,
-    onCreateSecretNote: suspend (title: String?, body: String, requireNfc: Boolean) -> NecklaceResult<SecretNote>,
+    onCreateSecretNote: suspend (
+        title: String?,
+        body: String,
+        mediaType: NoteMediaType,
+        mediaUrl: String?,
+        requireNfc: Boolean,
+    ) -> NecklaceResult<SecretNote>,
     onLoadNotePayload: suspend (SecretNote) -> NecklaceResult<Pair<String?, String?>>,
     onMarkNoteOpened: suspend (SecretNote) -> Unit,
     onNecklaceScannedForReveal: () -> Unit,

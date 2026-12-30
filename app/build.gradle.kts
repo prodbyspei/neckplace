@@ -89,6 +89,7 @@ dependencies {
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    implementation(libs.androidx.media3.exoplayer)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
