@@ -1,5 +1,6 @@
 package com.neckplace.core.network
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.neckplace.core.model.Mood
@@ -12,6 +13,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -28,11 +30,11 @@ class FirestoreUserRepository @Inject constructor(
     val isRemoteAvailable: Boolean
         get() = firebaseRuntime.firestore != null
 
-    fun observeUserProfile(uid: String?): Flow<UserProfile?> {
+    fun observeUserWithMoodMeta(uid: String?): Flow<UserMoodObservation?> {
         val cleanUid = uid?.trim().orEmpty()
         val db = firebaseRuntime.firestore
         if (db == null || cleanUid.isEmpty() || cleanUid == "partner_debug_demo") {
-            return flowOf(cachedLocalProfile?.takeIf { it.uid == cleanUid })
+            return flowOf(cachedLocalProfile?.takeIf { it.uid == cleanUid }?.let { UserMoodObservation(it) })
         }
         return callbackFlow {
             val reg = db.collection(COLLECTION_USERS)
@@ -42,12 +44,21 @@ class FirestoreUserRepository @Inject constructor(
                         trySend(null)
                         return@addSnapshotListener
                     }
-                    val profile = snap?.data?.let { UserProfileDocumentMapper.mapToUserProfile(it, cleanUid) }
-                    trySend(profile)
+                    val data = snap?.data
+                    if (data != null) {
+                        val profile = UserProfileDocumentMapper.mapToUserProfile(data, cleanUid)
+                        val moodUpdatedAt = (data["moodUpdatedAt"] as? Timestamp)?.toDate()?.time
+                        trySend(UserMoodObservation(profile = profile, moodUpdatedAtMillis = moodUpdatedAt))
+                    } else {
+                        trySend(null)
+                    }
                 }
             awaitClose { reg.remove() }
         }
     }
+
+    fun observeUserProfile(uid: String?): Flow<UserProfile?> =
+        observeUserWithMoodMeta(uid).map { it?.profile }
 
     suspend fun loadUserProfile(uid: String): NecklaceResult<UserProfile?> {
         val db = firebaseRuntime.firestore
@@ -166,6 +177,34 @@ class FirestoreUserRepository @Inject constructor(
             cachedLocalProfile = optimisticProfile
             cachedLocalSettings = optimisticSettings
             NecklaceResult.Success(optimisticProfile)
+        } catch (t: Throwable) {
+            NecklaceResult.Failure(t.toFirestoreError())
+        }
+    }
+
+    suspend fun updateMood(
+        uid: String,
+        mood: Mood,
+    ): NecklaceResult<Unit> {
+        cachedLocalProfile = cachedLocalProfile?.let { existing ->
+            if (existing.uid == uid) existing.copy(mood = mood) else existing
+        }
+        val db = firebaseRuntime.firestore
+        if (db == null || uid.isBlank() || uid == "debug-preview-user") {
+            return NecklaceResult.Success(Unit)
+        }
+        return try {
+            db.collection(COLLECTION_USERS)
+                .document(uid)
+                .update(MoodSyncMapper.buildMoodUpdate(mood, FieldValue.serverTimestamp()))
+                .await()
+            NecklaceResult.Success(Unit)
+        } catch (t: FirebaseFirestoreException) {
+            if (t.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                NecklaceResult.Success(Unit)
+            } else {
+                NecklaceResult.Failure(t.toFirestoreError())
+            }
         } catch (t: Throwable) {
             NecklaceResult.Failure(t.toFirestoreError())
         }

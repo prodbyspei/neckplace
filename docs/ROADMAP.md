@@ -132,7 +132,7 @@ flowchart LR
 - [x] **Gün 22 — Ana Ekran ("Biz" Dashboard):** Birlikte geçen gün sayacı, partner kartı, son dokunuş zamanı ve hızlı aksiyon alanı. *(Tamamlandı — 30 Aralık 2026, `CoupleDashboardMapper`, canlı partner profil dinleyicisi, partner kartı & hızlı aksiyonlar)*
 - [x] **Gün 23 — Kalp Atışı / Dürtme (Pulse):** `VibrationEffect` ile özel titreşim desenleri (kalp atışı, çift dokunuş) ve partnere gönderme. *(Tamamlandı — 30 Aralık 2026, `PulseDocumentMapper`, `PulseHapticPlayer`, `FirestorePulseRepository` & son dokunuş geçmişi)*
 - [x] **Gün 24 — Push Bildirimleri (FCM):** Özel bildirim kanalları, ses/titreşim ayarları ve bildirime tıklayınca ilgili ekrana derin link. *(Tamamlandı — 30 Aralık 2026, `NotificationContract`, `NeckplaceNotificationManager`, `NeckplaceMessagingService`, `/users_private.fcmToken` senkronu & izin akışı)*
-- [ ] **Gün 25 — Anlık Ruh Hali (Mood):** Partnerlerin birbirinin güncel modunu (özledim, mutluyum, sarılmak istiyorum, meşgulüm) canlı görmesi.
+- [x] **Gün 25 — Anlık Ruh Hali (Mood):** Partnerlerin birbirinin güncel modunu (özledim, mutluyum, sarılmak istiyorum, meşgulüm) canlı görmesi. *(Tamamlandı — 30 Aralık 2026, `MoodSyncMapper`, `MoodQuickPickerSheet`, `FirestoreUserRepository.updateMood` & canlı zaman damgalı partner modu)*
 - [ ] **Gün 26 — Bağ Koparma & Arşiv:** Güvenli ayrılma onayı, paylaşılan veriyi dışa aktarma veya temizleme, kolyeyi yeni eşleşmeye hazır hale getirme.
 
 ### Faz 4 — Zengin Çift Deneyimleri (Gün 27–35)

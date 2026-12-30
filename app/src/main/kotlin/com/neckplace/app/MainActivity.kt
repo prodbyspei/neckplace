@@ -57,6 +57,7 @@ import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
+import com.neckplace.app.ui.MoodQuickPickerSheet
 import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
 import com.neckplace.app.ui.OnboardingAuthScreen
@@ -231,10 +232,10 @@ class MainActivity : ComponentActivity() {
             val recentPulses by pulsesFlow.collectAsState(initial = emptyList())
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
             val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
-            val partnerProfileFlow = remember(partnerUid) {
-                userRepository.observeUserProfile(partnerUid)
+            val partnerObsFlow = remember(partnerUid) {
+                userRepository.observeUserWithMoodMeta(partnerUid)
             }
-            val remotePartnerProfile by partnerProfileFlow.collectAsState(initial = null)
+            val remotePartnerObs by partnerObsFlow.collectAsState(initial = null)
             val partnerProfile = if (isDebugPartnerPreview) {
                 UserProfile(
                     uid = "partner_debug_demo",
@@ -243,7 +244,12 @@ class MainActivity : ComponentActivity() {
                     coupleId = activeCoupleId,
                 )
             } else {
-                remotePartnerProfile
+                remotePartnerObs?.profile
+            }
+            val partnerMoodUpdatedAtMillis = if (isDebugPartnerPreview) {
+                remember(isDebugPartnerPreview) { System.currentTimeMillis() - 5 * 60_000L }
+            } else {
+                remotePartnerObs?.moodUpdatedAtMillis
             }
             val myNecklacesFlow = remember(activeOwnerUid) {
                 necklaceRepository.observeMyNecklaces(activeOwnerUid)
@@ -574,8 +580,19 @@ class MainActivity : ComponentActivity() {
                                     onConsumePairCode = { incomingPairCode.value = null },
                                     activeCouple = observedCouple,
                                     partnerProfile = partnerProfile,
+                                    partnerMoodUpdatedAtMillis = partnerMoodUpdatedAtMillis,
                                     isDebugPartnerPreview = isDebugPartnerPreview,
                                     relationshipDates = relationshipDates,
+                                    onQuickMoodSelect = { selectedMood ->
+                                        profileMoodName = selectedMood.name
+                                        pulseHapticPlayer.play(PulseType.THINKING, enabled = hapticEnabled)
+                                        lifecycleScope.launch {
+                                            val res = userRepository.updateMood(activeOwnerUid, selectedMood)
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
                                     currentUid = activeOwnerUid,
                                     hapticEnabled = hapticEnabled,
                                     onHapticEnabledChange = { hapticEnabled = it },
@@ -750,8 +767,10 @@ private fun NeckplaceAppShell(
     onConsumePairCode: () -> Unit,
     activeCouple: Couple?,
     partnerProfile: UserProfile?,
+    partnerMoodUpdatedAtMillis: Long?,
     isDebugPartnerPreview: Boolean,
     relationshipDates: RelationshipDates,
+    onQuickMoodSelect: (Mood) -> Unit,
     currentUid: String,
     hapticEnabled: Boolean,
     onHapticEnabledChange: (Boolean) -> Unit,
@@ -782,6 +801,7 @@ private fun NeckplaceAppShell(
     val extended = NeckplaceThemeTokens.extendedColors
     var showPairingSheet by rememberSaveable { mutableStateOf(false) }
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
+    var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -794,6 +814,7 @@ private fun NeckplaceAppShell(
         totalNecklaceScans = totalNecklaceScans,
         lastPulseEpochMillis = lastPulseEpochMillis,
         isDebugPartnerPreview = isDebugPartnerPreview,
+        partnerMoodUpdatedAtMillis = partnerMoodUpdatedAtMillis,
     )
 
     val openScan = {
@@ -860,6 +881,22 @@ private fun NeckplaceAppShell(
             initialDates = relationshipDates,
             onSave = onSaveRelationshipDates,
             onDismiss = { showDatesSheet = false },
+        )
+    }
+
+    if (showMoodPickerSheet) {
+        MoodQuickPickerSheet(
+            currentMood = profileMood,
+            partnerDisplayName = partnerProfile?.displayName,
+            partnerMood = partnerProfile?.mood,
+            partnerMoodUpdatedAtMillis = partnerMoodUpdatedAtMillis,
+            onSelectMood = onQuickMoodSelect,
+            onOpenProfileSettings = {
+                navController.navigate(NeckplaceRoutes.PROFILE) {
+                    launchSingleTop = true
+                }
+            },
+            onDismiss = { showMoodPickerSheet = false },
         )
     }
 
@@ -941,11 +978,7 @@ private fun NeckplaceAppShell(
                 HomeScreen(
                     onOpenScan = openScan,
                     currentMoodLabel = profileMood.displayLabelTr(),
-                    onEditMood = {
-                        navController.navigate(NeckplaceRoutes.PROFILE) {
-                            launchSingleTop = true
-                        }
-                    },
+                    onEditMood = { showMoodPickerSheet = true },
                     dashboard = dashboard,
                     onOpenPairing = { showPairingSheet = true },
                     onEditDates = { showDatesSheet = true },
