@@ -147,7 +147,7 @@ flowchart LR
 - [x] **Gün 35 — "Günün Şarkımız" & Konum Anıları:** Müzik bağlantısı paylaşımı ve tamamen izinli/opsiyonel anı haritası pinleri. *(Tamamlandı — 30 Aralık 2026 — Faz 4 tamamlandı!)*
 
 ### Faz 5 — Android Sistem Derinliği & Cila (Gün 36–40)
-- [ ] **Gün 36 — Ana Ekran Widget'ları (Glance):** Gün sayacı, partner ruh hali ve tek dokunuşla "Seni Düşünüyorum" butonu.
+- [x] **Gün 36 — Ana Ekran Widget'ları (Glance):** Gün sayacı, partner ruh hali ve tek dokunuşla "Seni Düşünüyorum" butonu. *(Tamamlandı — 30 Aralık 2026, `CoupleWidgetPolicy`, `CoupleWidgetPreferences`, `NeckplaceHomeWidget`, `SendThinkingPulseAction` & Ayarlar'dan tek dokunuş ekleme)*
 - [ ] **Gün 37 — Dinamik Tema & Mikro-Animasyonlar:** Kolye materyaline göre vurgu rengi (altın/gümüş/rose gold/obsidyen) ve dokunsal (haptic) cila.
 - [ ] **Gün 38 — Güvenlik, Gizlilik & KVKK:** Biyometrik uygulama kilidi (`BiometricPrompt`), veri indirme ve kalıcı hesap silme akışı.
 - [ ] **Gün 39 — Çoklu Dil & Erişilebilirlik:** Türkçe/İngilizce string altyapısı, TalkBack etiketleri ve kontrast/font ölçeklendirme kontrolü.
