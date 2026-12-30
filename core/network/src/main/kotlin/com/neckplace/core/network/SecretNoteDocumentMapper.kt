@@ -22,35 +22,12 @@ object SecretNoteDocumentMapper {
         body: String,
         mediaType: NoteMediaType = NoteMediaType.TEXT,
         mediaUrl: String? = null,
-    ): NecklaceError? {
-        val cleanTitle = title?.trim().orEmpty()
-        if (cleanTitle.length > MAX_TITLE_LENGTH) {
-            return NecklaceError.InvalidRequest("Başlık en fazla $MAX_TITLE_LENGTH karakter olabilir.")
-        }
-        val cleanBody = body.trim()
-        when (mediaType) {
-            NoteMediaType.TEXT -> {
-                if (cleanBody.isEmpty()) {
-                    return NecklaceError.InvalidRequest("Lütfen gizli not mesajını yaz.")
-                }
-                if (cleanBody.length > MAX_BODY_LENGTH) {
-                    return NecklaceError.InvalidRequest("Mesaj en fazla $MAX_BODY_LENGTH karakter olabilir.")
-                }
-                if (!mediaUrl.isNullOrBlank()) {
-                    return NecklaceError.InvalidRequest("Metin notlarına medya bağlantısı eklenemez.")
-                }
-            }
-            NoteMediaType.PHOTO, NoteMediaType.AUDIO -> {
-                if (cleanBody.length > MAX_BODY_LENGTH) {
-                    return NecklaceError.InvalidRequest("Açıklama en fazla $MAX_BODY_LENGTH karakter olabilir.")
-                }
-                if (UserProfileDocumentMapper.sanitizeHttpsUrl(mediaUrl) == null) {
-                    return NecklaceError.InvalidRequest("Medya bağlantısı geçerli bir https:// adresi olmalı.")
-                }
-            }
-        }
-        return null
-    }
+    ): NecklaceError? = MediaNotePolicy.validateMediaNote(
+        title = title,
+        body = body,
+        mediaType = mediaType,
+        mediaUrl = mediaUrl,
+    )
 
     fun buildCreateNoteMetadata(
         authorUid: String,
@@ -82,7 +59,7 @@ object SecretNoteDocumentMapper {
             "createdAt" to serverTimestamp,
         )
         if (mediaType != NoteMediaType.TEXT) {
-            UserProfileDocumentMapper.sanitizeHttpsUrl(mediaUrl)?.let { map["mediaUrl"] = it }
+            MediaNotePolicy.sanitizeStrictHttpsUrl(mediaUrl)?.let { map["mediaUrl"] = it }
         }
         return map
     }
