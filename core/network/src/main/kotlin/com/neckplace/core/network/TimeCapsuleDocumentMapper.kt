@@ -174,14 +174,16 @@ object TimeCapsuleDocumentMapper {
         capsule: TimeCapsule,
         currentTotalScans: Int,
         nowEpochMillis: Long = System.currentTimeMillis(),
-    ): Boolean = when (capsule.unlockType) {
-        UnlockType.DATE -> {
-            val unlockAt = capsule.unlockAtEpochMillis ?: return false
-            nowEpochMillis >= unlockAt
-        }
-        UnlockType.SCAN_COUNT -> {
-            val target = capsule.unlockScanTarget ?: return false
-            currentTotalScans >= target
+    ): Boolean {
+        return when (capsule.unlockType) {
+            UnlockType.DATE -> {
+                val unlockAt = capsule.unlockAtEpochMillis ?: return false
+                nowEpochMillis >= unlockAt
+            }
+            UnlockType.SCAN_COUNT -> {
+                val target = capsule.unlockScanTarget ?: return false
+                currentTotalScans >= target
+            }
         }
     }
 
@@ -189,18 +191,26 @@ object TimeCapsuleDocumentMapper {
         capsule: TimeCapsule,
         currentTotalScans: Int,
         nowEpochMillis: Long = System.currentTimeMillis(),
-    ): Float = when (capsule.unlockType) {
-        UnlockType.DATE -> {
-            val unlockAt = capsule.unlockAtEpochMillis ?: return 0f
-            val totalSpan = unlockAt - capsule.createdAtEpochMillis
-            if (totalSpan <= 0L) return 1f
-            ((nowEpochMillis - capsule.createdAtEpochMillis).toFloat() / totalSpan.toFloat())
-                .coerceIn(0f, 1f)
-        }
-        UnlockType.SCAN_COUNT -> {
-            val target = capsule.unlockScanTarget ?: return 0f
-            if (target <= 0) return 1f
-            (currentTotalScans.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+    ): Float {
+        return when (capsule.unlockType) {
+            UnlockType.DATE -> {
+                val unlockAt = capsule.unlockAtEpochMillis ?: return 0f
+                val totalSpan = unlockAt - capsule.createdAtEpochMillis
+                if (totalSpan <= 0L) {
+                    1f
+                } else {
+                    ((nowEpochMillis - capsule.createdAtEpochMillis).toFloat() / totalSpan.toFloat())
+                        .coerceIn(0f, 1f)
+                }
+            }
+            UnlockType.SCAN_COUNT -> {
+                val target = capsule.unlockScanTarget ?: return 0f
+                if (target <= 0) {
+                    1f
+                } else {
+                    (currentTotalScans.toFloat() / target.toFloat()).coerceIn(0f, 1f)
+                }
+            }
         }
     }
 
