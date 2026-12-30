@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.neckplace.app.BuildConfig
+import com.neckplace.core.model.ClaimResult
+import com.neckplace.core.model.NecklaceResult
+import com.neckplace.core.model.ScanAction
+import com.neckplace.core.model.ScanOutcome
+import com.neckplace.core.model.ScanSource
+import com.neckplace.core.model.ScannedNecklaceSummary
+import com.neckplace.core.network.FakeTagVerificationService
+import com.neckplace.core.network.TagVerificationRequest
+import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NfcAvailability
 import com.neckplace.core.nfc.NfcAvailabilityChecker
 import com.neckplace.core.nfc.NfcReadEvent
@@ -56,6 +66,8 @@ import com.neckplace.core.ui.components.PulseGlowRing
 import com.neckplace.core.ui.components.SectionOverlineLabel
 import com.neckplace.core.ui.theme.NeckplaceColors
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ScanScreen(
@@ -67,22 +79,68 @@ fun ScanScreen(
     val activity = remember(context) { context.findActivity() }
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val availabilityChecker = remember(context) { NfcAvailabilityChecker(context) }
     val readerController = remember { NfcReaderController() }
+    // Production Cloud Run verifier replaces this in Day 17 (#30); never bind fake in release.
+    val verifier: TagVerificationService? = remember {
+        if (BuildConfig.DEBUG) FakeTagVerificationService() else null
+    }
 
     var availability by remember { mutableStateOf(availabilityChecker.check()) }
     var lastEvent by remember { mutableStateOf<NfcReadEvent?>(null) }
     var lastWriteResult by remember { mutableStateOf<NfcWriteResult?>(null) }
+    var lastScanOutcome by remember { mutableStateOf<ScanOutcome?>(null) }
+    var verifyErrorMessage by remember { mutableStateOf<String?>(null) }
     var armedWriteSerial by remember { mutableStateOf<String?>(null) }
     var simulatedActionLabel by remember { mutableStateOf<String?>(null) }
     var showSimulator by remember { mutableStateOf(false) }
 
+    var showClaimWizard by remember { mutableStateOf(false) }
+    var wizardStep by remember { mutableStateOf(ClaimWizardStep.VERIFYING) }
+    var wizardSummary by remember { mutableStateOf<ScannedNecklaceSummary?>(null) }
+    var wizardClaimResult by remember { mutableStateOf<ClaimResult?>(null) }
+    var wizardError by remember { mutableStateOf<String?>(null) }
+    var activeScanRequest by remember { mutableStateOf<TagVerificationRequest?>(null) }
+
     fun handleEvent(event: NfcReadEvent, simLabel: String? = null) {
         lastWriteResult = null
+        lastScanOutcome = null
+        verifyErrorMessage = null
         lastEvent = event
         simulatedActionLabel = simLabel
         if (event is NfcReadEvent.Success) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            val request = TagVerificationRequest(
+                payload = event.payload,
+                source = if (simLabel != null) ScanSource.SIMULATOR else ScanSource.READER_MODE,
+                uidHex = event.uidHex,
+            )
+            activeScanRequest = request
+            if (verifier != null) {
+                scope.launch {
+                    when (val result = verifier.verifyScan(request)) {
+                        is NecklaceResult.Success -> {
+                            val outcome = result.value
+                            lastScanOutcome = outcome
+                            if (outcome.action == ScanAction.CLAIM_WIZARD) {
+                                wizardSummary = outcome.necklace
+                                wizardClaimResult = null
+                                wizardError = null
+                                wizardStep = ClaimWizardStep.VERIFYING
+                                showClaimWizard = true
+                                delay(VERIFY_ANIMATION_DELAY_MS)
+                                if (showClaimWizard && wizardStep == ClaimWizardStep.VERIFYING) {
+                                    wizardStep = ClaimWizardStep.PREVIEW
+                                }
+                            }
+                        }
+                        is NecklaceResult.Failure -> {
+                            verifyErrorMessage = result.error.message
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -103,6 +161,8 @@ fun ScanScreen(
         readerController.writeResults.collect { result ->
             armedWriteSerial = null
             lastEvent = null
+            lastScanOutcome = null
+            verifyErrorMessage = null
             lastWriteResult = result
             if (result is NfcWriteResult.Success) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -148,9 +208,63 @@ fun ScanScreen(
             onArmTagWrite = { serialNo ->
                 lastEvent = null
                 lastWriteResult = null
+                lastScanOutcome = null
+                verifyErrorMessage = null
                 armedWriteSerial = serialNo
                 readerController.armWriteOnce(serialNo)
             },
+        )
+    }
+
+    if (showClaimWizard) {
+        NecklaceClaimWizardSheet(
+            step = wizardStep,
+            summary = wizardSummary,
+            claimResult = wizardClaimResult,
+            errorMessage = wizardError,
+            onStepChange = { wizardStep = it },
+            onConfirmClaim = { nickname ->
+                val request = activeScanRequest
+                val activeVerifier = verifier
+                if (request == null || activeVerifier == null) {
+                    wizardError = "Doğrulama servisi henüz hazır değil."
+                    wizardStep = ClaimWizardStep.ERROR
+                } else {
+                    wizardStep = ClaimWizardStep.SUBMITTING
+                    scope.launch {
+                        delay(CLAIM_SUBMIT_DELAY_MS)
+                        when (val res = activeVerifier.verifyAndClaim(request, nickname)) {
+                            is NecklaceResult.Success -> {
+                                wizardClaimResult = res.value
+                                wizardError = null
+                                lastScanOutcome = lastScanOutcome?.copy(
+                                    action = ScanAction.SELF_ACTIONS,
+                                    necklace = res.value.necklace.let { n ->
+                                        ScannedNecklaceSummary(
+                                            serialNo = n.serialNo,
+                                            modelCode = n.modelCode,
+                                            chipType = n.chipType,
+                                            status = n.status,
+                                            hasPairGroup = n.pairGroupId != null,
+                                        )
+                                    },
+                                )
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                wizardStep = ClaimWizardStep.SUCCESS
+                            }
+                            is NecklaceResult.Failure -> {
+                                wizardError = res.error.message
+                                wizardStep = ClaimWizardStep.ERROR
+                            }
+                        }
+                    }
+                }
+            },
+            onRetry = {
+                wizardError = null
+                wizardStep = ClaimWizardStep.NICKNAME
+            },
+            onDismiss = { showClaimWizard = false },
         )
     }
 
@@ -311,7 +425,18 @@ fun ScanScreen(
                 Spacer(modifier = Modifier.height(18.dp))
                 ScanEventCard(
                     event = event,
+                    outcome = lastScanOutcome,
+                    verifyErrorMessage = verifyErrorMessage,
                     simulatedActionLabel = simulatedActionLabel,
+                    onOpenClaimWizard = {
+                        lastScanOutcome?.let { outcome ->
+                            wizardSummary = outcome.necklace
+                            wizardClaimResult = null
+                            wizardError = null
+                            wizardStep = ClaimWizardStep.PREVIEW
+                            showClaimWizard = true
+                        }
+                    },
                 )
             }
         }
@@ -433,7 +558,10 @@ private fun WriteErrorCard(
 @Composable
 private fun ScanEventCard(
     event: NfcReadEvent,
+    outcome: ScanOutcome?,
+    verifyErrorMessage: String?,
     simulatedActionLabel: String?,
+    onOpenClaimWizard: () -> Unit,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
     when (event) {
@@ -461,7 +589,7 @@ private fun ScanEventCard(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Seri No: ${event.payload.serialNo} · Çip: ${event.payload.chipType.name}",
+                    text = "Seri No: ${event.payload.serialNo} · Çip: ${ClaimWizardPolicy.formatChipLabel(event.payload.chipType)}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -472,6 +600,43 @@ private fun ScanEventCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                verifyErrorMessage?.let { error ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NeckplaceColors.ErrorCrimson,
+                    )
+                }
+                outcome?.let { result ->
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val actionSummary = when (result.action) {
+                        ScanAction.CLAIM_WIZARD -> "Kayıtsız kolye — hesabına tanımlanmaya hazır."
+                        ScanAction.SELF_ACTIONS -> "Kendi kolyen doğrulandı." +
+                            (result.scanUpdate?.let { " (Toplam okutma: ${it.scanCount})" } ?: "")
+                        ScanAction.PARTNER_ACTIONS -> "Partnerinin kolyesi!" +
+                            (result.scanUpdate?.unlockedNoteIds?.takeIf { it.isNotEmpty() }
+                                ?.let { " ${it.size} gizli not açıldı." } ?: "")
+                        ScanAction.PAIR_RITUAL -> "Eş kolye eşleşmeye hazır."
+                        ScanAction.ALREADY_OWNED -> "Bu kolye başka bir hesaba kayıtlı."
+                        ScanAction.LOST_FOUND -> result.lostFound?.message ?: "Bu kolye kayıp modunda."
+                        ScanAction.LOCKED -> "Bu kolye güvenlik nedeniyle dondurulmuş."
+                    }
+                    SectionOverlineLabel(text = result.action.name)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = actionSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (result.action == ScanAction.CLAIM_WIZARD) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        NeckplacePrimaryButton(
+                            text = "Kayıt Sihirbazını Aç",
+                            onClick = onOpenClaimWizard,
+                        )
+                    }
                 }
                 simulatedActionLabel?.let { label ->
                     Spacer(modifier = Modifier.height(8.dp))
@@ -533,6 +698,9 @@ private fun ScanEventCard(
         }
     }
 }
+
+private const val VERIFY_ANIMATION_DELAY_MS = 450L
+private const val CLAIM_SUBMIT_DELAY_MS = 500L
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
