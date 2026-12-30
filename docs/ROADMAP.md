@@ -142,7 +142,7 @@ flowchart LR
 - [x] **Gün 30 — Ortak Anı Zaman Tüneli:** Kronolojik anı listesi, fotoğraf galerisi, kategori filtreleri ve yeni anı ekleme. *(Tamamlandı — 30 Aralık 2026, `TimelineDocumentMapper`, `FirestoreTimelineRepository`, `TimelineSection` & `CreateTimelineMemorySheet`)*
 - [x] **Gün 31 — Anı Detay & Çevrimdışı Önbellek:** Anıya tepki/yorum ekleme ve Room ile internetsiz görüntüleme. *(Tamamlandı — 30 Aralık 2026, `SqliteTimelineOfflineCache`, `MemoryInteractionPolicy` & `MemoryDetailSheet`)*
 - [x] **Gün 32 — Özel Günler & Hatırlatmalar:** Aylık/yıllık dönüm sayaçları, doğum günü ve akıllı geri sayım bildirimleri. *(Tamamlandı — 30 Aralık 2026, `MilestonesCalculator`, `MilestoneReminderPreferences`, `MilestoneReminderScheduler`, `UpcomingMilestoneCard` & `MilestonesAndRemindersSheet`)*
-- [ ] **Gün 33 — Günlük Çift Sorusu & Streak:** Her gün 1 ortak soru; iki taraf da yanıtlayınca açılan cevaplar ve seri takibi.
+- [x] **Gün 33 — Günlük Çift Sorusu & Streak:** Her gün 1 ortak soru; iki taraf da yanıtlayınca açılan cevaplar ve seri takibi. *(Tamamlandı — 30 Aralık 2026, `DailyQuestionDocumentMapper`, `FirestoreDailyQuestionRepository`, `DailyQuestionCard` & Blind Reveal `DailyQuestionSheet`)*
 - [ ] **Gün 34 — Ortak Hayal Panosu & İstek Listesi:** Gidilecek yerler, izlenecek filmler, yapılacak aktiviteler (tamamlandı işaretleme ile).
 - [ ] **Gün 35 — "Günün Şarkımız" & Konum Anıları:** Müzik bağlantısı paylaşımı ve tamamen izinli/opsiyonel anı haritası pinleri.
 
