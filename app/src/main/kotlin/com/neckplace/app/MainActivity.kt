@@ -60,6 +60,7 @@ import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
 import com.neckplace.app.ui.CreateTimeCapsuleSheet
 import com.neckplace.app.ui.CreateTimelineMemorySheet
+import com.neckplace.app.ui.DailyQuestionSheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MemoryDetailSheet
@@ -89,6 +90,7 @@ import com.neckplace.core.database.TimelineOfflineCache
 import com.neckplace.core.model.AuthRepository
 import com.neckplace.core.model.ChipType
 import com.neckplace.core.model.Couple
+import com.neckplace.core.model.DailyAnswer
 import com.neckplace.core.model.Mood
 import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
@@ -109,12 +111,15 @@ import com.neckplace.core.network.CoupleArchivePolicy
 import com.neckplace.core.network.CoupleDashboardMapper
 import com.neckplace.core.network.CoupleDataExportBuilder
 import com.neckplace.core.network.CustomSpecialDay
+import com.neckplace.core.network.DailyQuestionDocumentMapper
+import com.neckplace.core.network.DailyQuestionState
 import java.time.Instant
 import java.util.UUID
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCapsuleRepository
 import com.neckplace.core.network.FirestoreCoupleRepository
+import com.neckplace.core.network.FirestoreDailyQuestionRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreNoteRepository
 import com.neckplace.core.network.FirestorePulseRepository
@@ -192,6 +197,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var milestoneReminderPreferences: MilestoneReminderPreferences
+
+    @Inject
+    lateinit var dailyQuestionRepository: FirestoreDailyQuestionRepository
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -338,15 +346,51 @@ class MainActivity : ComponentActivity() {
             val offlineCacheStatusLabel = cachedTimelineState.cachedAtEpochMillis?.let {
                 "Çevrimdışı hazır"
             }
-            LaunchedEffect(activeCoupleId) {
+            LaunchedEffect(activeCoupleId, activeOwnerUid) {
                 if (BuildConfig.DEBUG && (activeCoupleId.isBlank() || activeCoupleId.startsWith("cpl_debug_") || activeCoupleId.startsWith("cpl_pair_"))) {
                     noteRepository.seedDebugPreviewNoteIfEmpty()
                     capsuleRepository.seedDebugPreviewCapsuleIfEmpty()
                     timelineRepository.seedDebugPreviewMemoriesIfEmpty()
+                    dailyQuestionRepository.seedDebugPreviewAnswersIfEmpty(myUid = activeOwnerUid)
                 }
             }
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
             val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
+            val todayPrompt = remember { DailyQuestionDocumentMapper.promptForDate() }
+            val myDailyAnswersFlow = remember(activeCoupleId, activeOwnerUid) {
+                dailyQuestionRepository.observeMyAnswers(activeCoupleId, activeOwnerUid)
+            }
+            val myDailyAnswers by myDailyAnswersFlow.collectAsState(initial = emptyList())
+            val myTodayAnswer = myDailyAnswers.firstOrNull { it.questionId == todayPrompt.questionId }
+            val effectiveDailyPartnerUid = partnerUid ?: if (BuildConfig.DEBUG) "partner_debug_demo" else null
+            var partnerTodayAnswer by remember(activeCoupleId, todayPrompt.questionId, effectiveDailyPartnerUid) {
+                mutableStateOf<DailyAnswer?>(null)
+            }
+            var partnerRefreshTick by remember(todayPrompt.questionId) { mutableStateOf(0) }
+            LaunchedEffect(activeCoupleId, effectiveDailyPartnerUid, todayPrompt.questionId, myTodayAnswer?.id, partnerRefreshTick) {
+                if (myTodayAnswer != null && effectiveDailyPartnerUid != null) {
+                    val res = dailyQuestionRepository.fetchPartnerAnswerForQuestion(
+                        coupleId = activeCoupleId,
+                        partnerUid = effectiveDailyPartnerUid,
+                        questionId = todayPrompt.questionId,
+                        hasMyAnswer = true,
+                    )
+                    if (res is NecklaceResult.Success) {
+                        partnerTodayAnswer = res.value
+                    }
+                } else {
+                    partnerTodayAnswer = null
+                }
+            }
+            val dailyQuestionState = remember(todayPrompt, myTodayAnswer, partnerTodayAnswer, myDailyAnswers) {
+                DailyQuestionState(
+                    prompt = todayPrompt,
+                    myAnswer = myTodayAnswer,
+                    partnerAnswer = partnerTodayAnswer,
+                    streakDays = DailyQuestionDocumentMapper.computePersonalStreakDays(myDailyAnswers),
+                    history = myDailyAnswers,
+                )
+            }
             val partnerObsFlow = remember(partnerUid) {
                 userRepository.observeUserWithMoodMeta(partnerUid)
             }
@@ -652,6 +696,8 @@ class MainActivity : ComponentActivity() {
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
+                                        dailyQuestionRepository.clearLocalAnswers()
+                                        partnerTodayAnswer = null
                                         milestoneScheduler.cancel()
                                         milestoneReminderPreferences.clearAll()
                                         customSpecialDays = emptyList()
@@ -912,6 +958,22 @@ class MainActivity : ComponentActivity() {
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
                                     },
+                                    dailyQuestionState = dailyQuestionState,
+                                    onSubmitDailyAnswer = { questionId, answer ->
+                                        val res = dailyQuestionRepository.submitAnswer(
+                                            coupleId = observedCouple?.coupleId,
+                                            authorUid = activeOwnerUid,
+                                            questionId = questionId,
+                                            answer = answer,
+                                        )
+                                        if (res is NecklaceResult.Success) {
+                                            partnerRefreshTick++
+                                        }
+                                        res
+                                    },
+                                    onRefreshDailyPartnerAnswer = {
+                                        partnerRefreshTick++
+                                    },
                                     onCoupleArchived = {
                                         profileCoupleId = ""
                                         hasObservedInitialPulseSnapshot = false
@@ -921,6 +983,8 @@ class MainActivity : ComponentActivity() {
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
+                                        dailyQuestionRepository.clearLocalAnswers()
+                                        partnerTodayAnswer = null
                                         cachedTimelineState = CachedTimelineState()
                                         milestoneScheduler.cancel()
                                         lifecycleScope.launch {
@@ -1134,6 +1198,9 @@ private fun NeckplaceAppShell(
     onAddCustomSpecialDay: (String, Int, Int) -> Unit,
     onDeleteCustomSpecialDay: (String) -> Unit,
     onPreviewMilestoneReminder: () -> Unit,
+    dailyQuestionState: DailyQuestionState,
+    onSubmitDailyAnswer: suspend (String, String) -> NecklaceResult<DailyAnswer>,
+    onRefreshDailyPartnerAnswer: suspend () -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -1158,6 +1225,7 @@ private fun NeckplaceAppShell(
     var showPairingSheet by rememberSaveable { mutableStateOf(false) }
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var showMilestonesSheet by rememberSaveable { mutableStateOf(false) }
+    var showDailyQuestionSheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
@@ -1269,6 +1337,16 @@ private fun NeckplaceAppShell(
             onEditDates = { showDatesSheet = true },
             onPreviewReminder = onPreviewMilestoneReminder,
             onDismiss = { showMilestonesSheet = false },
+        )
+    }
+
+    if (showDailyQuestionSheet) {
+        DailyQuestionSheet(
+            state = dailyQuestionState,
+            partnerDisplayName = partnerProfile?.displayName,
+            onSubmitAnswer = onSubmitDailyAnswer,
+            onRefreshPartnerAnswer = onRefreshDailyPartnerAnswer,
+            onDismiss = { showDailyQuestionSheet = false },
         )
     }
 
@@ -1480,6 +1558,8 @@ private fun NeckplaceAppShell(
                     onPulseSent = onSendPulse,
                     upcomingMilestone = upcomingMilestones.firstOrNull(),
                     onOpenMilestones = { showMilestonesSheet = true },
+                    dailyQuestionState = dailyQuestionState,
+                    onOpenDailyQuestion = { showDailyQuestionSheet = true },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {

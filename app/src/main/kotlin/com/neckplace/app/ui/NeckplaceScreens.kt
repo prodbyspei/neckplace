@@ -60,6 +60,7 @@ import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.TimeCapsule
 import com.neckplace.core.model.TimelineMemory
+import com.neckplace.core.network.DailyQuestionState
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.MilestoneCountdown
 import com.neckplace.core.network.PulseDocumentMapper
@@ -90,6 +91,8 @@ fun HomeScreen(
     onPulseSent: () -> Unit = {},
     upcomingMilestone: MilestoneCountdown? = null,
     onOpenMilestones: () -> Unit = {},
+    dailyQuestionState: DailyQuestionState? = null,
+    onOpenDailyQuestion: () -> Unit = {},
 ) {
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
@@ -301,6 +304,14 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        if (dailyQuestionState != null) {
+            Spacer(modifier = Modifier.height(12.dp))
+            DailyQuestionCard(
+                state = dailyQuestionState,
+                onClick = onOpenDailyQuestion,
+            )
         }
 
         if (recentPulses.isNotEmpty()) {
