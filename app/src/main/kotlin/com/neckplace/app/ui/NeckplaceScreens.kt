@@ -54,8 +54,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.neckplace.core.model.PulseEvent
+import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.HomeDashboardState
+import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
@@ -75,9 +78,13 @@ fun HomeScreen(
     onOpenPairing: () -> Unit = {},
     onEditDates: () -> Unit = {},
     onOpenCertificate: () -> Unit = {},
+    selectedPulseType: PulseType = PulseType.HEARTBEAT,
+    onSelectPulseType: (PulseType) -> Unit = {},
+    recentPulses: List<PulseEvent> = emptyList(),
+    currentUid: String = "",
+    onPulseEventClick: (PulseEvent) -> Unit = {},
     onPulseSent: () -> Unit = {},
 ) {
-    val haptic = LocalHapticFeedback.current
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
     val extended = NeckplaceThemeTokens.extendedColors
@@ -161,19 +168,23 @@ fun HomeScreen(
         PulseGlowRing(
             size = 196.dp,
             onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 pulseCount += 1
                 onPulseSent()
             },
         )
         Text(
             text = if (pulseCount == 0) {
-                "Kalp atışı göndermek için dokun"
+                "${PulseDocumentMapper.displayLabelTr(selectedPulseType)} göndermek için dokun"
             } else {
-                "Kalp atışı gönderildi ($pulseCount)"
+                "${PulseDocumentMapper.displayLabelTr(selectedPulseType)} gönderildi ($pulseCount)"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        PulseTypeSelectorRow(
+            selectedType = selectedPulseType,
+            onSelectType = onSelectPulseType,
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -241,6 +252,16 @@ fun HomeScreen(
             onEditDates = onEditDates,
             onOpenCertificate = onOpenCertificate,
         )
+
+        if (recentPulses.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            RecentPulsesCard(
+                pulses = recentPulses,
+                currentUid = currentUid,
+                partnerDisplayName = dashboard.partnerDisplayName,
+                onPulseClick = onPulseEventClick,
+            )
+        }
 
         if (!dashboard.isPaired) {
             Spacer(modifier = Modifier.height(14.dp))
@@ -860,10 +881,11 @@ fun SettingsScreen(
     onEditProfile: () -> Unit = {},
     datesSummaryLabel: String = "Yıldönümü ve tanışma tarihi ekle",
     onEditDates: () -> Unit = {},
+    hapticEnabled: Boolean = true,
+    onHapticEnabledChange: (Boolean) -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
-    var hapticEnabled by rememberSaveable { mutableStateOf(true) }
     val extended = NeckplaceThemeTokens.extendedColors
     val scroll = rememberScrollState()
 
@@ -977,7 +999,7 @@ fun SettingsScreen(
                 title = "Kalp Atışı Titreşimi",
                 subtitle = "Pulse gönderiminde ve bildirimde dokunsal ritim",
                 checked = hapticEnabled,
-                onCheckedChange = { hapticEnabled = it },
+                onCheckedChange = onHapticEnabledChange,
             )
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
             ToggleRow(

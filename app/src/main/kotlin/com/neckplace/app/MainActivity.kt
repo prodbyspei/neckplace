@@ -49,6 +49,7 @@ import androidx.navigation.compose.rememberNavController
 import com.neckplace.app.auth.AppEntryState
 import com.neckplace.app.auth.AuthRoutingPolicy
 import com.neckplace.app.auth.GoogleSignInHelper
+import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceCertificateScreen
@@ -70,6 +71,8 @@ import com.neckplace.core.model.Mood
 import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
+import com.neckplace.core.model.PulseEvent
+import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
@@ -80,9 +83,11 @@ import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
+import com.neckplace.core.network.FirestorePulseRepository
 import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.network.PairingCodePolicy
 import com.neckplace.core.network.PairingService
+import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.network.RelationshipDates
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
@@ -131,6 +136,9 @@ class MainActivity : ComponentActivity() {
     lateinit var coupleRepository: FirestoreCoupleRepository
 
     @Inject
+    lateinit var pulseRepository: FirestorePulseRepository
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -149,7 +157,12 @@ class MainActivity : ComponentActivity() {
         val cloudRunPairingService: PairingService = cloudRunPairingFactory.create()
 
         setContent {
+            val pulseHapticPlayer = remember { PulseHapticPlayer(this@MainActivity) }
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
+            var hapticEnabled by rememberSaveable { mutableStateOf(true) }
+            var selectedPulseTypeName by rememberSaveable { mutableStateOf(PulseType.HEARTBEAT.name) }
+            var lastAutoPlayedPulseId by rememberSaveable { mutableStateOf<String?>(null) }
+            var hasObservedInitialPulseSnapshot by rememberSaveable { mutableStateOf(false) }
             var isBootstrapping by rememberSaveable { mutableStateOf(true) }
             var hasCompletedOnboarding by rememberSaveable { mutableStateOf(false) }
             var isDebugPreviewActive by rememberSaveable { mutableStateOf(false) }
@@ -171,6 +184,8 @@ class MainActivity : ComponentActivity() {
             val pendingPairCode by incomingPairCode.collectAsState()
             val signedInUser by authRepository.currentUser.collectAsState(initial = null)
             val activeOwnerUid = signedInUser?.uid ?: "debug-preview-user"
+            val selectedPulseType = PulseType.entries.firstOrNull { it.name == selectedPulseTypeName }
+                ?: PulseType.HEARTBEAT
             val activePairingService: PairingService = remember(activeOwnerUid) {
                 if (BuildConfig.DEBUG) DebugLocalPairingService(activeOwnerUid) else cloudRunPairingService
             }
@@ -181,6 +196,10 @@ class MainActivity : ComponentActivity() {
             }
             val observedCouple by activeCoupleFlow.collectAsState(initial = localCouple)
             val relationshipDates by coupleRepository.localDates.collectAsState(initial = RelationshipDates())
+            val pulsesFlow = remember(activeCoupleId) {
+                pulseRepository.observePulses(activeCoupleId)
+            }
+            val recentPulses by pulsesFlow.collectAsState(initial = emptyList())
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
             val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
             val partnerProfileFlow = remember(partnerUid) {
@@ -221,6 +240,21 @@ class MainActivity : ComponentActivity() {
             }
             val profileMood = Mood.entries.firstOrNull { it.name == profileMoodName } ?: Mood.HAPPY
             val profileLocale = AppLocale.fromCode(profileLocaleCode)
+
+            LaunchedEffect(recentPulses.firstOrNull()?.id) {
+                val newest = recentPulses.firstOrNull()
+                if (!hasObservedInitialPulseSnapshot) {
+                    hasObservedInitialPulseSnapshot = true
+                    lastAutoPlayedPulseId = newest?.id
+                } else if (
+                    newest != null &&
+                    newest.id != lastAutoPlayedPulseId &&
+                    PulseDocumentMapper.isIncomingUnread(newest, activeOwnerUid)
+                ) {
+                    lastAutoPlayedPulseId = newest.id
+                    pulseHapticPlayer.play(newest.type, enabled = hapticEnabled)
+                }
+            }
 
             LaunchedEffect(observedCouple?.coupleId, observedCouple?.sharedTheme) {
                 observedCouple?.sharedTheme?.let { coupleTheme ->
@@ -432,7 +466,10 @@ class MainActivity : ComponentActivity() {
                                         authErrorMessage = null
                                         profileErrorMessage = null
                                         profileCoupleId = ""
+                                        hasObservedInitialPulseSnapshot = false
+                                        lastAutoPlayedPulseId = null
                                         coupleRepository.recordLocalCouple(null)
+                                        pulseRepository.clearLocalPulses()
                                         lifecycleScope.launch {
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -481,6 +518,33 @@ class MainActivity : ComponentActivity() {
                                     partnerProfile = partnerProfile,
                                     isDebugPartnerPreview = isDebugPartnerPreview,
                                     relationshipDates = relationshipDates,
+                                    currentUid = activeOwnerUid,
+                                    hapticEnabled = hapticEnabled,
+                                    onHapticEnabledChange = { hapticEnabled = it },
+                                    selectedPulseType = selectedPulseType,
+                                    onSelectPulseType = { selectedPulseTypeName = it.name },
+                                    recentPulses = recentPulses,
+                                    onSendPulse = {
+                                        pulseHapticPlayer.play(selectedPulseType, enabled = hapticEnabled)
+                                        lifecycleScope.launch {
+                                            val res = pulseRepository.sendPulse(
+                                                coupleId = observedCouple?.coupleId,
+                                                senderUid = activeOwnerUid,
+                                                type = selectedPulseType,
+                                            )
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    onPulseEventClick = { event ->
+                                        pulseHapticPlayer.play(event.type, enabled = hapticEnabled)
+                                        if (PulseDocumentMapper.isIncomingUnread(event, activeOwnerUid)) {
+                                            lifecycleScope.launch {
+                                                pulseRepository.markPulseRead(observedCouple?.coupleId, event.id)
+                                            }
+                                        }
+                                    },
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
@@ -611,6 +675,14 @@ private fun NeckplaceAppShell(
     partnerProfile: UserProfile?,
     isDebugPartnerPreview: Boolean,
     relationshipDates: RelationshipDates,
+    currentUid: String,
+    hapticEnabled: Boolean,
+    onHapticEnabledChange: (Boolean) -> Unit,
+    selectedPulseType: PulseType,
+    onSelectPulseType: (PulseType) -> Unit,
+    recentPulses: List<PulseEvent>,
+    onSendPulse: () -> Unit,
+    onPulseEventClick: (PulseEvent) -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
     onSaveRelationshipDates: (SharedTheme, RelationshipDates) -> Unit,
@@ -630,8 +702,8 @@ private fun NeckplaceAppShell(
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var lastPulseEpochMillis by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    val lastPulseEpochMillis = recentPulses.maxOfOrNull { it.createdAtEpochMillis }
     val totalNecklaceScans = myNecklaces.sumOf { it.scanCount }
     val dashboard = CoupleDashboardMapper.buildDashboardState(
         couple = activeCouple,
@@ -787,7 +859,12 @@ private fun NeckplaceAppShell(
                     onOpenPairing = { showPairingSheet = true },
                     onEditDates = { showDatesSheet = true },
                     onOpenCertificate = openCertificate,
-                    onPulseSent = { lastPulseEpochMillis = System.currentTimeMillis() },
+                    selectedPulseType = selectedPulseType,
+                    onSelectPulseType = onSelectPulseType,
+                    recentPulses = recentPulses,
+                    currentUid = currentUid,
+                    onPulseEventClick = onPulseEventClick,
+                    onPulseSent = onSendPulse,
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
@@ -817,6 +894,8 @@ private fun NeckplaceAppShell(
                     },
                     datesSummaryLabel = dashboard.datesSummaryLabel,
                     onEditDates = { showDatesSheet = true },
+                    hapticEnabled = hapticEnabled,
+                    onHapticEnabledChange = onHapticEnabledChange,
                     onSignOut = onSignOut,
                 )
             }
