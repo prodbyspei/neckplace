@@ -61,6 +61,7 @@ import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.TimeCapsule
 import com.neckplace.core.model.TimelineMemory
 import com.neckplace.core.network.HomeDashboardState
+import com.neckplace.core.network.MilestoneCountdown
 import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
@@ -87,6 +88,8 @@ fun HomeScreen(
     currentUid: String = "",
     onPulseEventClick: (PulseEvent) -> Unit = {},
     onPulseSent: () -> Unit = {},
+    upcomingMilestone: MilestoneCountdown? = null,
+    onOpenMilestones: () -> Unit = {},
 ) {
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
     val scroll = rememberScrollState()
@@ -255,6 +258,50 @@ fun HomeScreen(
             onEditDates = onEditDates,
             onOpenCertificate = onOpenCertificate,
         )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        if (upcomingMilestone != null) {
+            UpcomingMilestoneCard(
+                milestone = upcomingMilestone,
+                onClick = onOpenMilestones,
+            )
+        } else {
+            NeckplaceMetalCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onOpenMilestones,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.CalendarToday,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Özel Günler & Hatırlatmalar",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Dönüm sayaçları ve doğum günü eklemek için dokun",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
 
         if (recentPulses.isNotEmpty()) {
             Spacer(modifier = Modifier.height(14.dp))

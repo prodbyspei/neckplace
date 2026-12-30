@@ -32,6 +32,10 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".notifications.MilestoneReminderReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
