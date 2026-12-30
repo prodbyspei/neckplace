@@ -54,6 +54,7 @@ import com.neckplace.app.auth.AuthRoutingPolicy
 import com.neckplace.app.auth.GoogleSignInHelper
 import com.google.firebase.messaging.FirebaseMessaging
 import com.neckplace.app.haptics.PulseHapticPlayer
+import com.neckplace.app.notifications.MilestoneReminderScheduler
 import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
@@ -62,6 +63,7 @@ import com.neckplace.app.ui.CreateTimelineMemorySheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MemoryDetailSheet
+import com.neckplace.app.ui.MilestonesAndRemindersSheet
 import com.neckplace.app.ui.MoodQuickPickerSheet
 import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
@@ -80,6 +82,9 @@ import com.neckplace.core.database.CachedTimelineState
 import com.neckplace.core.database.LocalMemoryComment
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.database.MemoryReaction
+import com.neckplace.core.database.MilestoneReminderPreferences
+import com.neckplace.core.database.ReminderSettings
+import com.neckplace.core.database.StoredSpecialDay
 import com.neckplace.core.database.TimelineOfflineCache
 import com.neckplace.core.model.AuthRepository
 import com.neckplace.core.model.ChipType
@@ -103,7 +108,9 @@ import com.neckplace.core.network.CloudRunVerificationFactory
 import com.neckplace.core.network.CoupleArchivePolicy
 import com.neckplace.core.network.CoupleDashboardMapper
 import com.neckplace.core.network.CoupleDataExportBuilder
+import com.neckplace.core.network.CustomSpecialDay
 import java.time.Instant
+import java.util.UUID
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCapsuleRepository
@@ -113,6 +120,10 @@ import com.neckplace.core.network.FirestoreNoteRepository
 import com.neckplace.core.network.FirestorePulseRepository
 import com.neckplace.core.network.FirestoreTimelineRepository
 import com.neckplace.core.network.FirestoreUserRepository
+import com.neckplace.core.network.IncomingNotificationPayload
+import com.neckplace.core.network.MilestoneCountdown
+import com.neckplace.core.network.MilestonesCalculator
+import com.neckplace.core.network.NotificationCategory
 import com.neckplace.core.network.NotificationContract
 import com.neckplace.core.network.PairingCodePolicy
 import com.neckplace.core.network.PairingService
@@ -180,6 +191,9 @@ class MainActivity : ComponentActivity() {
     lateinit var timelineOfflineCache: TimelineOfflineCache
 
     @Inject
+    lateinit var milestoneReminderPreferences: MilestoneReminderPreferences
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -202,6 +216,20 @@ class MainActivity : ComponentActivity() {
         setContent {
             val pulseHapticPlayer = remember { PulseHapticPlayer(this@MainActivity) }
             val notificationManager = remember { NeckplaceNotificationManager(this@MainActivity) }
+            val milestoneScheduler = remember { MilestoneReminderScheduler(this@MainActivity) }
+            var reminderSettings by remember { mutableStateOf(milestoneReminderPreferences.loadSettings()) }
+            var customSpecialDays by remember {
+                mutableStateOf(
+                    milestoneReminderPreferences.loadSpecialDays().map { stored ->
+                        CustomSpecialDay(
+                            id = stored.id,
+                            title = stored.title,
+                            month = stored.month,
+                            dayOfMonth = stored.dayOfMonth,
+                        )
+                    },
+                )
+            }
             var notificationsEnabled by rememberSaveable {
                 mutableStateOf(notificationManager.hasNotificationPermission())
             }
@@ -260,6 +288,19 @@ class MainActivity : ComponentActivity() {
             }
             val observedCouple by activeCoupleFlow.collectAsState(initial = localCouple)
             val relationshipDates by coupleRepository.localDates.collectAsState(initial = RelationshipDates())
+            val upcomingMilestones = remember(relationshipDates, customSpecialDays) {
+                MilestonesCalculator.computeUpcomingMilestones(
+                    dates = relationshipDates,
+                    customDays = customSpecialDays,
+                )
+            }
+            LaunchedEffect(upcomingMilestones, reminderSettings, notificationsEnabled) {
+                milestoneScheduler.scheduleNext(
+                    milestones = upcomingMilestones,
+                    enabled = reminderSettings.enabled && notificationsEnabled,
+                    daysBefore = reminderSettings.daysBefore,
+                )
+            }
             val pulsesFlow = remember(activeCoupleId) {
                 pulseRepository.observePulses(activeCoupleId)
             }
@@ -611,6 +652,10 @@ class MainActivity : ComponentActivity() {
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
+                                        milestoneScheduler.cancel()
+                                        milestoneReminderPreferences.clearAll()
+                                        customSpecialDays = emptyList()
+                                        reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
                                             timelineOfflineCache.clearMemories()
                                             authRepository.signOut()
@@ -797,6 +842,72 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
+                                    upcomingMilestones = upcomingMilestones,
+                                    customSpecialDays = customSpecialDays,
+                                    reminderSettings = reminderSettings,
+                                    onToggleReminders = { enabled ->
+                                        val updated = reminderSettings.copy(enabled = enabled)
+                                        reminderSettings = updated
+                                        milestoneReminderPreferences.saveSettings(updated)
+                                    },
+                                    onSelectReminderDaysBefore = { days ->
+                                        val updated = reminderSettings.copy(daysBefore = days)
+                                        reminderSettings = updated
+                                        milestoneReminderPreferences.saveSettings(updated)
+                                    },
+                                    onAddCustomSpecialDay = { title, day, month ->
+                                        val created = CustomSpecialDay(
+                                            id = "day_${UUID.randomUUID().toString().take(8)}",
+                                            title = title,
+                                            month = month,
+                                            dayOfMonth = day,
+                                        )
+                                        val updated = customSpecialDays + created
+                                        customSpecialDays = updated
+                                        milestoneReminderPreferences.saveSpecialDays(
+                                            updated.map {
+                                                StoredSpecialDay(it.id, it.title, it.month, it.dayOfMonth)
+                                            },
+                                        )
+                                    },
+                                    onDeleteCustomSpecialDay = { id ->
+                                        val updated = customSpecialDays.filterNot { it.id == id }
+                                        customSpecialDays = updated
+                                        milestoneReminderPreferences.saveSpecialDays(
+                                            updated.map {
+                                                StoredSpecialDay(it.id, it.title, it.month, it.dayOfMonth)
+                                            },
+                                        )
+                                    },
+                                    onPreviewMilestoneReminder = {
+                                        val next = upcomingMilestones.firstOrNull()
+                                        val title = next?.let { "Yaklaşan Özel Gün: ${it.title}" }
+                                            ?: "Neckplace Özel Gün Hatırlatması"
+                                        val body = next?.let {
+                                            "${it.dateLabelTr} · ${MilestonesCalculator.formatRemainingLabelTr(it.daysRemaining)}"
+                                        } ?: "Özel günlerini eklediğinde sabah 09:00'da hatırlatacağım."
+                                        if (notificationManager.hasNotificationPermission()) {
+                                            notificationManager.showNotification(
+                                                IncomingNotificationPayload(
+                                                    category = NotificationCategory.REMINDERS,
+                                                    title = title,
+                                                    body = body,
+                                                    targetRoute = NotificationCategory.REMINDERS.defaultRoute,
+                                                ),
+                                            )
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Örnek hatırlatma bildirimi gönderildi.",
+                                                Toast.LENGTH_SHORT,
+                                            ).show()
+                                        } else {
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "Bildirim önizlemek için Ayarlar'dan bildirim izni ver.",
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    },
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
@@ -811,6 +922,7 @@ class MainActivity : ComponentActivity() {
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
                                         cachedTimelineState = CachedTimelineState()
+                                        milestoneScheduler.cancel()
                                         lifecycleScope.launch {
                                             timelineOfflineCache.clearMemories()
                                         }
@@ -1014,6 +1126,14 @@ private fun NeckplaceAppShell(
         memoryDateEpochMillis: Long,
     ) -> NecklaceResult<TimelineMemory>,
     onDeleteTimelineMemory: (TimelineMemory) -> Unit,
+    upcomingMilestones: List<MilestoneCountdown>,
+    customSpecialDays: List<CustomSpecialDay>,
+    reminderSettings: ReminderSettings,
+    onToggleReminders: (Boolean) -> Unit,
+    onSelectReminderDaysBefore: (Int) -> Unit,
+    onAddCustomSpecialDay: (String, Int, Int) -> Unit,
+    onDeleteCustomSpecialDay: (String) -> Unit,
+    onPreviewMilestoneReminder: () -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -1037,6 +1157,7 @@ private fun NeckplaceAppShell(
     val extended = NeckplaceThemeTokens.extendedColors
     var showPairingSheet by rememberSaveable { mutableStateOf(false) }
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
+    var showMilestonesSheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
@@ -1132,6 +1253,22 @@ private fun NeckplaceAppShell(
             initialDates = relationshipDates,
             onSave = onSaveRelationshipDates,
             onDismiss = { showDatesSheet = false },
+        )
+    }
+
+    if (showMilestonesSheet) {
+        MilestonesAndRemindersSheet(
+            milestones = upcomingMilestones,
+            customDays = customSpecialDays,
+            reminderSettings = reminderSettings,
+            hasNotificationPermission = notificationsEnabled,
+            onToggleReminders = onToggleReminders,
+            onSelectDaysBefore = onSelectReminderDaysBefore,
+            onAddCustomDay = onAddCustomSpecialDay,
+            onDeleteCustomDay = onDeleteCustomSpecialDay,
+            onEditDates = { showDatesSheet = true },
+            onPreviewReminder = onPreviewMilestoneReminder,
+            onDismiss = { showMilestonesSheet = false },
         )
     }
 
@@ -1341,6 +1478,8 @@ private fun NeckplaceAppShell(
                     currentUid = currentUid,
                     onPulseEventClick = onPulseEventClick,
                     onPulseSent = onSendPulse,
+                    upcomingMilestone = upcomingMilestones.firstOrNull(),
+                    onOpenMilestones = { showMilestonesSheet = true },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
