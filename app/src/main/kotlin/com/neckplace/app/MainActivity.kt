@@ -151,6 +151,8 @@ import com.neckplace.core.network.RelationshipDates
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
+import com.neckplace.core.ui.theme.NecklaceMaterialAccent
+import com.neckplace.core.ui.theme.NecklaceMaterialThemeResolver
 import com.neckplace.core.ui.theme.NeckplaceTheme
 import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 import dagger.hilt.android.AndroidEntryPoint
@@ -305,6 +307,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             var activeTheme by rememberSaveable { mutableStateOf(SharedTheme.OBSIDIAN_GOLD) }
+            var selectedMaterialAccentName by rememberSaveable { mutableStateOf<String?>(null) }
             var hapticEnabled by rememberSaveable { mutableStateOf(true) }
             var selectedPulseTypeName by rememberSaveable { mutableStateOf(PulseType.HEARTBEAT.name) }
             var lastAutoPlayedPulseId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -535,6 +538,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(observedCouple?.coupleId, observedCouple?.sharedTheme) {
                 observedCouple?.sharedTheme?.let { coupleTheme ->
                     activeTheme = coupleTheme
+                    val currentAccent = selectedMaterialAccentName?.let {
+                        NecklaceMaterialThemeResolver.fromStoredName(it, coupleTheme)
+                    }
+                    if (currentAccent != null && currentAccent.sharedTheme != coupleTheme) {
+                        selectedMaterialAccentName = null
+                    }
                 }
             }
 
@@ -638,7 +647,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-            NeckplaceTheme(sharedTheme = activeTheme) {
+            val activeMaterialAccent = NecklaceMaterialThemeResolver.fromStoredName(
+                rawName = selectedMaterialAccentName,
+                fallbackTheme = activeTheme,
+            )
+            val detectedNecklaceMaterial = remember(displayNecklaces) {
+                displayNecklaces.firstNotNullOfOrNull { necklace ->
+                    NecklaceMaterialThemeResolver.detectMaterialFromModelCode(necklace.modelCode)
+                }
+            }
+
+            NeckplaceTheme(
+                sharedTheme = activeTheme,
+                materialAccent = activeMaterialAccent,
+            ) {
                 Crossfade(
                     targetState = entryState,
                     animationSpec = tween(durationMillis = 320),
@@ -713,7 +735,18 @@ class MainActivity : ComponentActivity() {
                                 NeckplaceAppShell(
                                     entryState = state,
                                     activeTheme = activeTheme,
-                                    onSelectTheme = { activeTheme = it },
+                                    onSelectTheme = { theme ->
+                                        activeTheme = theme
+                                        selectedMaterialAccentName = null
+                                        pulseHapticPlayer.playThemeShift(enabled = hapticEnabled)
+                                    },
+                                    selectedMaterialAccent = activeMaterialAccent,
+                                    onSelectMaterialAccent = { accent ->
+                                        activeTheme = accent.sharedTheme
+                                        selectedMaterialAccentName = accent.name
+                                        pulseHapticPlayer.playThemeShift(enabled = hapticEnabled)
+                                    },
+                                    detectedNecklaceMaterial = detectedNecklaceMaterial,
                                     pendingNfcEvent = pendingEvent,
                                     onConsumePendingNfc = {
                                         incomingNfcEvent.value = null
@@ -1275,6 +1308,9 @@ private fun NeckplaceAppShell(
     entryState: AppEntryState,
     activeTheme: SharedTheme,
     onSelectTheme: (SharedTheme) -> Unit,
+    selectedMaterialAccent: NecklaceMaterialAccent,
+    onSelectMaterialAccent: (NecklaceMaterialAccent) -> Unit,
+    detectedNecklaceMaterial: NecklaceMaterialAccent?,
     pendingNfcEvent: NfcReadEvent?,
     onConsumePendingNfc: () -> Unit,
     backendStatusText: String,
@@ -1827,6 +1863,9 @@ private fun NeckplaceAppShell(
                 SettingsScreen(
                     selectedTheme = activeTheme,
                     onSelectTheme = onSelectTheme,
+                    selectedMaterialAccent = selectedMaterialAccent,
+                    onSelectMaterialAccent = onSelectMaterialAccent,
+                    detectedNecklaceMaterial = detectedNecklaceMaterial,
                     backendStatusText = backendStatusText,
                     isBackendConnected = isBackendConnected,
                     accountDisplayName = accountDisplayName,

@@ -39,4 +39,32 @@ class PulseHapticPlayer(context: Context) {
             target.vibrate(effect)
         }
     }
+
+    fun playUiTick(enabled: Boolean = true) {
+        if (!enabled) return
+        val target = vibrator ?: return
+        if (!target.hasVibrator()) return
+        runCatching {
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
+            } else {
+                VibrationEffect.createOneShot(14L, 90)
+            }
+            target.vibrate(effect)
+        }
+    }
+
+    fun playThemeShift(enabled: Boolean = true) {
+        if (!enabled) return
+        val target = vibrator ?: return
+        if (!target.hasVibrator()) return
+        runCatching {
+            val effect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK)
+            } else {
+                VibrationEffect.createOneShot(10L, 65)
+            }
+            target.vibrate(effect)
+        }
+    }
 }
