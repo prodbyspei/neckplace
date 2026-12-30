@@ -67,6 +67,7 @@ fun NecklaceClaimWizardSheet(
     onConfirmClaim: (nickname: String?) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
+    onStartPairRitual: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var nickname by rememberSaveable(summary?.serialNo) { mutableStateOf("") }
@@ -355,7 +356,7 @@ fun NecklaceClaimWizardSheet(
                                         SectionOverlineLabel(text = "ÇİFT SETİ EŞLEŞME FIRSATI")
                                         Spacer(modifier = Modifier.height(6.dp))
                                         Text(
-                                            text = "Eş kolye başka bir hesapta aktif! Faz 3'te tek dokunuşla eşleşme ritüeli burada başlayacak.",
+                                            text = "Eş kolye başka bir hesapta aktif! Tek dokunuşla çift ritüelini başlatıp ortak temanızı seçebilirsiniz.",
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                         )
@@ -382,10 +383,25 @@ fun NecklaceClaimWizardSheet(
                             }
 
                             Spacer(modifier = Modifier.height(20.dp))
-                            NeckplacePrimaryButton(
-                                text = "Harika, Tamam",
-                                onClick = onDismiss,
-                            )
+                            if (pairCandidate?.canStartPairRitual == true && onStartPairRitual != null) {
+                                NeckplacePrimaryButton(
+                                    text = "Çift Ritüelini Başlat",
+                                    onClick = {
+                                        onDismiss()
+                                        onStartPairRitual()
+                                    },
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                NeckplaceSecondaryButton(
+                                    text = "Daha Sonra",
+                                    onClick = onDismiss,
+                                )
+                            } else {
+                                NeckplacePrimaryButton(
+                                    text = "Harika, Tamam",
+                                    onClick = onDismiss,
+                                )
+                            }
                         }
                     }
 
