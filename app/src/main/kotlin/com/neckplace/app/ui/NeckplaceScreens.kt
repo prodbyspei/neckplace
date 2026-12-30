@@ -58,6 +58,8 @@ import com.neckplace.core.ui.theme.NeckplaceThemeTokens
 @Composable
 fun HomeScreen(
     onOpenScan: () -> Unit,
+    currentMoodLabel: String = "Mutlu",
+    onEditMood: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     var pulseCount by rememberSaveable { mutableIntStateOf(0) }
@@ -106,7 +108,10 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(14.dp))
-        MoodChip(label = "Özledim")
+        MoodChip(
+            label = currentMoodLabel,
+            onClick = onEditMood,
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -515,6 +520,7 @@ fun SettingsScreen(
     isBackendConnected: Boolean = false,
     accountDisplayName: String = "Önizleme Kullanıcısı",
     accountStatusLabel: String = "Yerel oturum",
+    onEditProfile: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
@@ -560,6 +566,11 @@ fun SettingsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
+            NeckplacePrimaryButton(
+                text = "Profil & Dil Düzenle",
+                onClick = onEditProfile,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             NeckplaceSecondaryButton(
                 text = "Çıkış Yap",
                 onClick = onSignOut,

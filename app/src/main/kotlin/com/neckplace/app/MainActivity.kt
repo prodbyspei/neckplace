@@ -53,13 +53,18 @@ import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.NecklaceScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
 import com.neckplace.app.ui.OnboardingAuthScreen
+import com.neckplace.app.ui.ProfileSetupScreen
 import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
+import com.neckplace.app.ui.displayLabelTr
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.AuthRepository
+import com.neckplace.core.model.Mood
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.FirebaseRuntime
+import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.nfc.NdefMessageParser
 import com.neckplace.core.nfc.NfcReadEvent
 import com.neckplace.core.ui.theme.NeckplaceTheme
@@ -76,6 +81,7 @@ private object NeckplaceRoutes {
     const val MEMORIES = "anilar"
     const val SETTINGS = "ayarlar"
     const val SCAN = "scan"
+    const val PROFILE = "profil"
 }
 
 private data class NeckplaceTab(
@@ -95,6 +101,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var authRepository: AuthRepository
 
+    @Inject
+    lateinit var userRepository: FirestoreUserRepository
+
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -112,8 +121,19 @@ class MainActivity : ComponentActivity() {
             var isSigningIn by rememberSaveable { mutableStateOf(false) }
             var authErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
+            var needsInitialProfileSetup by rememberSaveable { mutableStateOf(false) }
+            var hasRemoteProfileDoc by rememberSaveable { mutableStateOf(false) }
+            var profileDisplayName by rememberSaveable { mutableStateOf("") }
+            var profilePhotoUrl by rememberSaveable { mutableStateOf<String?>(null) }
+            var profileMoodName by rememberSaveable { mutableStateOf(Mood.HAPPY.name) }
+            var profileLocaleCode by rememberSaveable { mutableStateOf(AppLocale.TR.code) }
+            var isSavingProfile by rememberSaveable { mutableStateOf(false) }
+            var profileErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
             val pendingEvent by incomingNfcEvent.collectAsState()
             val signedInUser by authRepository.currentUser.collectAsState(initial = null)
+            val profileMood = Mood.entries.firstOrNull { it.name == profileMoodName } ?: Mood.HAPPY
+            val profileLocale = AppLocale.fromCode(profileLocaleCode)
 
             LaunchedEffect(Unit) {
                 hasCompletedOnboarding = sessionPreferences.hasCompletedOnboarding()
@@ -122,11 +142,95 @@ class MainActivity : ComponentActivity() {
                 isBootstrapping = false
             }
 
+            LaunchedEffect(signedInUser?.uid) {
+                val user = signedInUser
+                if (user == null) {
+                    needsInitialProfileSetup = false
+                    hasRemoteProfileDoc = false
+                    profileErrorMessage = null
+                    return@LaunchedEffect
+                }
+                if (profileDisplayName.isBlank()) {
+                    profileDisplayName = user.displayName
+                }
+                if (profilePhotoUrl == null) {
+                    profilePhotoUrl = user.photoUrl
+                }
+                when (val result = userRepository.loadUserProfile(user.uid)) {
+                    is NecklaceResult.Success -> {
+                        val remoteProfile = result.value
+                        if (remoteProfile != null) {
+                            hasRemoteProfileDoc = true
+                            needsInitialProfileSetup = false
+                            profileDisplayName = remoteProfile.displayName
+                            profilePhotoUrl = remoteProfile.photoUrl
+                            profileMoodName = remoteProfile.mood.name
+                        } else {
+                            hasRemoteProfileDoc = false
+                            needsInitialProfileSetup = userRepository.isRemoteAvailable
+                        }
+                    }
+                    is NecklaceResult.Failure -> {
+                        profileErrorMessage = result.error.message
+                    }
+                }
+                when (val privateRes = userRepository.loadPrivateSettings(user.uid)) {
+                    is NecklaceResult.Success -> {
+                        privateRes.value?.let { settings ->
+                            profileLocaleCode = settings.locale.code
+                        }
+                    }
+                    is NecklaceResult.Failure -> Unit
+                }
+            }
+
             val entryState = AuthRoutingPolicy.resolveEntryState(
                 isBootstrapping = isBootstrapping,
                 signedInUser = signedInUser,
                 isDebugPreviewActive = BuildConfig.DEBUG && isDebugPreviewActive,
             )
+
+            val activeDisplayName = profileDisplayName.takeIf { it.isNotBlank() }
+                ?: signedInUser?.displayName
+                ?: "Önizleme Kullanıcısı"
+
+            val saveUserProfile: (String, String?, Mood, AppLocale, () -> Unit) -> Unit =
+                { name, photo, mood, locale, onSuccess ->
+                    if (!isSavingProfile) {
+                        isSavingProfile = true
+                        profileErrorMessage = null
+                        val targetUid = signedInUser?.uid ?: "debug-preview-user"
+                        lifecycleScope.launch {
+                            val result = userRepository.saveProfile(
+                                uid = targetUid,
+                                email = null,
+                                displayName = name,
+                                photoUrl = photo,
+                                mood = mood,
+                                locale = locale,
+                                biometricLockEnabled = false,
+                                isInitialCreate = signedInUser != null && !hasRemoteProfileDoc,
+                            )
+                            when (result) {
+                                is NecklaceResult.Success -> {
+                                    profileDisplayName = result.value.displayName
+                                    profilePhotoUrl = result.value.photoUrl
+                                    profileMoodName = result.value.mood.name
+                                    profileLocaleCode = locale.code
+                                    if (signedInUser != null) {
+                                        hasRemoteProfileDoc = true
+                                    }
+                                    needsInitialProfileSetup = false
+                                    onSuccess()
+                                }
+                                is NecklaceResult.Failure -> {
+                                    profileErrorMessage = result.error.message
+                                }
+                            }
+                            isSavingProfile = false
+                        }
+                    }
+                }
 
             NeckplaceTheme(sharedTheme = activeTheme) {
                 Crossfade(
@@ -170,6 +274,9 @@ class MainActivity : ComponentActivity() {
                             onDebugPreviewSignIn = {
                                 if (BuildConfig.DEBUG) {
                                     authErrorMessage = null
+                                    if (profileDisplayName.isBlank()) {
+                                        profileDisplayName = "Önizleme Kullanıcısı"
+                                    }
                                     isDebugPreviewActive = true
                                 }
                             },
@@ -182,35 +289,60 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                         )
-                        AppEntryState.AUTHENTICATED -> NeckplaceAppShell(
-                            entryState = state,
-                            activeTheme = activeTheme,
-                            onSelectTheme = { activeTheme = it },
-                            pendingNfcEvent = pendingEvent,
-                            onConsumePendingNfc = {
-                                incomingNfcEvent.value = null
-                                lifecycleScope.launch {
-                                    sessionPreferences.setPendingNfcPayload(null)
-                                }
-                            },
-                            backendStatusText = backendStatusText,
-                            isBackendConnected = isBackendConnected,
-                            accountDisplayName = signedInUser?.displayName
-                                ?: "Önizleme Kullanıcısı (Debug)",
-                            accountStatusLabel = if (signedInUser != null) {
-                                "Google hesabı ile oturum açık"
+                        AppEntryState.AUTHENTICATED -> {
+                            if (signedInUser != null && needsInitialProfileSetup) {
+                                ProfileSetupScreen(
+                                    initialDisplayName = activeDisplayName,
+                                    initialPhotoUrl = profilePhotoUrl,
+                                    initialMood = profileMood,
+                                    initialLocale = profileLocale,
+                                    isEditingExisting = false,
+                                    isSaving = isSavingProfile,
+                                    errorMessage = profileErrorMessage,
+                                    onSave = { name, photo, mood, locale ->
+                                        saveUserProfile(name, photo, mood, locale) { }
+                                    },
+                                )
                             } else {
-                                "Yerel debug önizleme oturumu"
-                            },
-                            onSignOut = {
-                                isDebugPreviewActive = false
-                                authErrorMessage = null
-                                lifecycleScope.launch {
-                                    authRepository.signOut()
-                                    GoogleSignInHelper.clearCredentialState(this@MainActivity)
-                                }
-                            },
-                        )
+                                NeckplaceAppShell(
+                                    entryState = state,
+                                    activeTheme = activeTheme,
+                                    onSelectTheme = { activeTheme = it },
+                                    pendingNfcEvent = pendingEvent,
+                                    onConsumePendingNfc = {
+                                        incomingNfcEvent.value = null
+                                        lifecycleScope.launch {
+                                            sessionPreferences.setPendingNfcPayload(null)
+                                        }
+                                    },
+                                    backendStatusText = backendStatusText,
+                                    isBackendConnected = isBackendConnected,
+                                    accountDisplayName = activeDisplayName,
+                                    accountStatusLabel = buildString {
+                                        append(if (signedInUser != null) "Google hesabı" else "Debug önizleme")
+                                        append(" · ")
+                                        append(profileLocale.code.uppercase())
+                                        append(" · ")
+                                        append(profileMood.displayLabelTr())
+                                    },
+                                    profilePhotoUrl = profilePhotoUrl,
+                                    profileMood = profileMood,
+                                    profileLocale = profileLocale,
+                                    isSavingProfile = isSavingProfile,
+                                    profileErrorMessage = profileErrorMessage,
+                                    onSaveProfile = saveUserProfile,
+                                    onSignOut = {
+                                        isDebugPreviewActive = false
+                                        authErrorMessage = null
+                                        profileErrorMessage = null
+                                        lifecycleScope.launch {
+                                            authRepository.signOut()
+                                            GoogleSignInHelper.clearCredentialState(this@MainActivity)
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -281,6 +413,12 @@ private fun NeckplaceAppShell(
     isBackendConnected: Boolean,
     accountDisplayName: String,
     accountStatusLabel: String,
+    profilePhotoUrl: String?,
+    profileMood: Mood,
+    profileLocale: AppLocale,
+    isSavingProfile: Boolean,
+    profileErrorMessage: String?,
+    onSaveProfile: (String, String?, Mood, AppLocale, () -> Unit) -> Unit,
     onSignOut: () -> Unit,
 ) {
     val navController = rememberNavController()
@@ -292,7 +430,7 @@ private fun NeckplaceAppShell(
     )
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
-    val showBottomBar = currentRoute != NeckplaceRoutes.SCAN
+    val showBottomBar = currentRoute != NeckplaceRoutes.SCAN && currentRoute != NeckplaceRoutes.PROFILE
     val extended = NeckplaceThemeTokens.extendedColors
 
     val openScan = {
@@ -368,7 +506,15 @@ private fun NeckplaceAppShell(
             exitTransition = { fadeOut(animationSpec = tween(180)) },
         ) {
             composable(NeckplaceRoutes.HOME) {
-                HomeScreen(onOpenScan = openScan)
+                HomeScreen(
+                    onOpenScan = openScan,
+                    currentMoodLabel = profileMood.displayLabelTr(),
+                    onEditMood = {
+                        navController.navigate(NeckplaceRoutes.PROFILE) {
+                            launchSingleTop = true
+                        }
+                    },
+                )
             }
             composable(NeckplaceRoutes.NECKLACE) {
                 NecklaceScreen(onOpenScan = openScan)
@@ -384,7 +530,43 @@ private fun NeckplaceAppShell(
                     isBackendConnected = isBackendConnected,
                     accountDisplayName = accountDisplayName,
                     accountStatusLabel = accountStatusLabel,
+                    onEditProfile = {
+                        navController.navigate(NeckplaceRoutes.PROFILE) {
+                            launchSingleTop = true
+                        }
+                    },
                     onSignOut = onSignOut,
+                )
+            }
+            composable(
+                route = NeckplaceRoutes.PROFILE,
+                enterTransition = {
+                    slideIntoContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Left,
+                        animationSpec = tween(260),
+                    ) + fadeIn(tween(220))
+                },
+                exitTransition = {
+                    slideOutOfContainer(
+                        towards = AnimatedContentTransitionScope.SlideDirection.Right,
+                        animationSpec = tween(220),
+                    ) + fadeOut(tween(180))
+                },
+            ) {
+                ProfileSetupScreen(
+                    initialDisplayName = accountDisplayName,
+                    initialPhotoUrl = profilePhotoUrl,
+                    initialMood = profileMood,
+                    initialLocale = profileLocale,
+                    isEditingExisting = true,
+                    isSaving = isSavingProfile,
+                    errorMessage = profileErrorMessage,
+                    onSave = { name, photo, mood, locale ->
+                        onSaveProfile(name, photo, mood, locale) {
+                            navController.popBackStack()
+                        }
+                    },
+                    onClose = { navController.popBackStack() },
                 )
             }
             composable(
