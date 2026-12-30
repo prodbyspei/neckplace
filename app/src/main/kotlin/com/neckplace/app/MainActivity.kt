@@ -55,6 +55,7 @@ import com.neckplace.app.auth.GoogleSignInHelper
 import com.google.firebase.messaging.FirebaseMessaging
 import com.neckplace.app.haptics.PulseHapticPlayer
 import com.neckplace.app.notifications.NeckplaceNotificationManager
+import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MoodQuickPickerSheet
@@ -84,7 +85,10 @@ import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunPairingFactory
 import com.neckplace.core.network.CloudRunVerificationFactory
+import com.neckplace.core.network.CoupleArchivePolicy
 import com.neckplace.core.network.CoupleDashboardMapper
+import com.neckplace.core.network.CoupleDataExportBuilder
+import java.time.Instant
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCoupleRepository
@@ -624,6 +628,18 @@ class MainActivity : ComponentActivity() {
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
                                     },
+                                    onCoupleArchived = {
+                                        profileCoupleId = ""
+                                        hasObservedInitialPulseSnapshot = false
+                                        lastAutoPlayedPulseId = null
+                                        coupleRepository.recordLocalCouple(null)
+                                        pulseRepository.clearLocalPulses()
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Çift bağı arşivlendi. Kolyen yeni eşleşmeye hazır.",
+                                            Toast.LENGTH_LONG,
+                                        ).show()
+                                    },
                                     onPairRitualCompleted = { couple, theme, dates ->
                                         coupleRepository.recordLocalCouple(couple.copy(sharedTheme = theme))
                                         activeTheme = theme
@@ -780,6 +796,7 @@ private fun NeckplaceAppShell(
     onSendPulse: () -> Unit,
     onPulseEventClick: (PulseEvent) -> Unit,
     onCouplePaired: (Couple) -> Unit,
+    onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
     onSaveRelationshipDates: (SharedTheme, RelationshipDates) -> Unit,
     notificationsEnabled: Boolean,
@@ -802,6 +819,7 @@ private fun NeckplaceAppShell(
     var showPairingSheet by rememberSaveable { mutableStateOf(false) }
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
+    var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -897,6 +915,33 @@ private fun NeckplaceAppShell(
                 }
             },
             onDismiss = { showMoodPickerSheet = false },
+        )
+    }
+
+    if (showArchiveSheet) {
+        val nowMillis = System.currentTimeMillis()
+        CoupleArchiveAndExportSheet(
+            isPaired = activeCouple != null,
+            isDebugPreview = BuildConfig.DEBUG,
+            exportFilename = CoupleArchivePolicy.buildExportFilename(activeCouple?.coupleId, nowMillis),
+            buildExportJson = {
+                CoupleDataExportBuilder.buildJsonExport(
+                    exportedAtIso = Instant.ofEpochMilli(System.currentTimeMillis()).toString(),
+                    ownerUid = currentUid,
+                    ownerDisplayName = accountDisplayName,
+                    couple = activeCouple,
+                    dates = relationshipDates,
+                    partnerDisplayName = partnerProfile?.displayName,
+                    necklaces = myNecklaces,
+                    pulses = recentPulses,
+                )
+            },
+            onArchiveCouple = { confirmPhrase ->
+                val targetCoupleId = activeCouple?.coupleId.orEmpty()
+                pairingService.archiveCouple(targetCoupleId, confirmPhrase)
+            },
+            onArchivedSuccess = onCoupleArchived,
+            onDismiss = { showArchiveSheet = false },
         )
     }
 
@@ -1023,6 +1068,7 @@ private fun NeckplaceAppShell(
                     notificationsEnabled = notificationsEnabled,
                     notificationStatusText = notificationStatusText,
                     onRequestNotificationPermission = onRequestNotificationPermission,
+                    onOpenArchiveAndExport = { showArchiveSheet = true },
                     onSignOut = onSignOut,
                 )
             }
