@@ -130,7 +130,7 @@ flowchart LR
 - [x] **Gün 20 — Davet Kodu & QR Eşleşme:** 6 haneli kod üretme/girme ve CameraX/ML Kit ile QR tarayarak çift olma. *(Tamamlandı — 30 Aralık 2026, 6 haneli kod + `/pair?code=` App Link + paylaşım kartı + `CloudRunPairingService`; canlı CameraX tarama ileride opsiyonel)*
 - [x] **Gün 21 — "Çift Kolye Ritüeli":** İki eş kolyeyi okutarak bağ kurma, yıldönümü ve tanışma tarihlerini tanımlama. *(Tamamlandı — 30 Aralık 2026, `PairRitualSheet`, `RelationshipDatesSheet`, `FirestoreCoupleRepository` & canlı gün sayacı)*
 - [x] **Gün 22 — Ana Ekran ("Biz" Dashboard):** Birlikte geçen gün sayacı, partner kartı, son dokunuş zamanı ve hızlı aksiyon alanı. *(Tamamlandı — 30 Aralık 2026, `CoupleDashboardMapper`, canlı partner profil dinleyicisi, partner kartı & hızlı aksiyonlar)*
-- [ ] **Gün 23 — Kalp Atışı / Dürtme (Pulse):** `VibrationEffect` ile özel titreşim desenleri (kalp atışı, çift dokunuş) ve partnere gönderme.
+- [x] **Gün 23 — Kalp Atışı / Dürtme (Pulse):** `VibrationEffect` ile özel titreşim desenleri (kalp atışı, çift dokunuş) ve partnere gönderme. *(Tamamlandı — 30 Aralık 2026, `PulseDocumentMapper`, `PulseHapticPlayer`, `FirestorePulseRepository` & son dokunuş geçmişi)*
 - [ ] **Gün 24 — Push Bildirimleri (FCM):** Özel bildirim kanalları, ses/titreşim ayarları ve bildirime tıklayınca ilgili ekrana derin link.
 - [ ] **Gün 25 — Anlık Ruh Hali (Mood):** Partnerlerin birbirinin güncel modunu (özledim, mutluyum, sarılmak istiyorum, meşgulüm) canlı görmesi.
 - [ ] **Gün 26 — Bağ Koparma & Arşiv:** Güvenli ayrılma onayı, paylaşılan veriyi dışa aktarma veya temizleme, kolyeyi yeni eşleşmeye hazır hale getirme.
