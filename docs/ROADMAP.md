@@ -119,7 +119,7 @@ flowchart LR
 
 ### Faz 2 — Kimlik, Kolye Kaydı & Sahiplik (Gün 13–19)
 - [x] **Gün 13 — Backend Kurulumu:** Seçilen backend ortamlarının (`dev`/`prod`) bağlanması, Auth ve veritabanı güvenlik kurallarının yüklenmesi. *(Tamamlandı — 30 Aralık 2026, Firebase BoM `33.7.0` + `neckplace-db` + safe `LOCAL_PREVIEW` fallback)*
-- [ ] **Gün 14 — Onboarding & Auth:** Karşılama ekranları, E-posta / Google ile giriş, kayıt ve oturum yönetimi.
+- [x] **Gün 14 — Onboarding & Auth:** Karşılama ekranları, E-posta / Google ile giriş, kayıt ve oturum yönetimi. *(Tamamlandı — 30 Aralık 2026, Splash + 3 slaytlık Onboarding + Credential Manager Google Sign-In + `FirebaseAuthRepository` + giriş sonrası bekleyen NFC yönlendirme)*
 - [ ] **Gün 15 — Profil Yönetimi:** Takma ad, profil fotoğrafı yükleme/sıkıştırma ve temel hesap ayarları.
 - [ ] **Gün 16 — Kolye Kayıt Sihirbazı:** Animasyonlu "Kolyeni telefona yaklaştır" ekranı, titreşim ve anlık tarama geri bildirimi.
 - [ ] **Gün 17 — Doğrulama & Sahiplik Atama:** Sunucu taraflı kolye doğrulama (`boş`, `sana ait`, `başkasına kayıtlı`, `geçersiz/sahte`).

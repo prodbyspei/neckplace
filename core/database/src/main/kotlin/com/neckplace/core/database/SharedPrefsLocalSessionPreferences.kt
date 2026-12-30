@@ -33,9 +33,17 @@ class SharedPrefsLocalSessionPreferences @Inject constructor(
         }.apply()
     }
 
+    override suspend fun hasCompletedOnboarding(): Boolean =
+        prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, completed).apply()
+    }
+
     companion object {
         private const val PREFS_NAME = "neckplace_session_prefs"
         private const val KEY_PENDING_NFC_PAYLOAD = "pending_nfc_payload"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
     }
 }
 

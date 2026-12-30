@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Nfc
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -48,6 +49,7 @@ import com.neckplace.core.ui.components.CertificateHeroCard
 import com.neckplace.core.ui.components.MoodChip
 import com.neckplace.core.ui.components.NeckplaceMetalCard
 import com.neckplace.core.ui.components.NeckplacePrimaryButton
+import com.neckplace.core.ui.components.NeckplaceSecondaryButton
 import com.neckplace.core.ui.components.PulseGlowRing
 import com.neckplace.core.ui.components.SectionOverlineLabel
 import com.neckplace.core.ui.theme.NeckplaceColors
@@ -511,6 +513,9 @@ fun SettingsScreen(
     onSelectTheme: (SharedTheme) -> Unit,
     backendStatusText: String = "Yerel Önizleme (google-services.json yok)",
     isBackendConnected: Boolean = false,
+    accountDisplayName: String = "Önizleme Kullanıcısı",
+    accountStatusLabel: String = "Yerel oturum",
+    onSignOut: () -> Unit = {},
 ) {
     var biometricEnabled by rememberSaveable { mutableStateOf(false) }
     var hapticEnabled by rememberSaveable { mutableStateOf(true) }
@@ -529,6 +534,37 @@ fun SettingsScreen(
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.PersonOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = accountDisplayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = accountStatusLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(14.dp))
+            NeckplaceSecondaryButton(
+                text = "Çıkış Yap",
+                onClick = onSignOut,
+            )
+        }
 
         Spacer(modifier = Modifier.height(20.dp))
 
