@@ -51,7 +51,7 @@ service cloud.firestore {
       return url is string
         && url.size() >= 10
         && url.size() <= 2048
-        && url.matches("^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._~:?#@!$&'()*+,;=%/-]*)?$");
+        && url.matches("^https://[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?([.][A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+(:[0-9]+)?(/[A-Za-z0-9._~:?#@!$&'()*+,;=%/-]*)?$");
     }
 
     function isValidOptionalUrl(data, key) {
@@ -62,7 +62,7 @@ service cloud.firestore {
       return email is string
         && email.size() <= 320
         && !email.matches(".*[.][.].*")
-        && email.matches("^[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?([.][A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*[.][A-Za-z]{2,}$");
+        && email.matches("^[A-Za-z0-9]([A-Za-z0-9._%+-]*[A-Za-z0-9])?@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?([.][A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*[.][A-Za-z]{2,}$");
     }
 
     function isValidOptionalTimestamp(data, key) {
@@ -152,8 +152,22 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
         && (
           (get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') == 'TEXT'
-            && isValidString(data.body, 1, 4000))
+            && isValidString(data.body, 1, 4000)
+            && !('mediaUrl' in data))
           || (get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') in ['PHOTO', 'AUDIO']
+            && isValidString(data.body, 0, 4000)
+            && 'mediaUrl' in data
+            && isValidUrl(data.mediaUrl))
+        );
+    }
+
+    function isValidNotePayloadMediaAfter(coupleId, noteId, data) {
+      return existsAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+        && (
+          (getAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') == 'TEXT'
+            && isValidString(data.body, 1, 4000)
+            && !('mediaUrl' in data))
+          || (getAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('mediaType', '') in ['PHOTO', 'AUDIO']
             && isValidString(data.body, 0, 4000)
             && 'mediaUrl' in data
             && isValidUrl(data.mediaUrl))
@@ -322,8 +336,9 @@ service cloud.firestore {
         && request.resource.data.coupleId == ''
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
-        && (!('moodUpdatedAt' in request.resource.data) || request.resource.data.moodUpdatedAt == request.time)
-        && isValidUser(request.resource.data);
+        && isValidUser(request.resource.data)
+        && ((request.resource.data.mood == 'NONE' && !('moodUpdatedAt' in request.resource.data))
+          || request.resource.data.get('moodUpdatedAt', null) == request.time);
       allow update: if isOwner(userId)
         && areImmutableFieldsUnchanged(['uid', 'coupleId', 'createdAt'])
         && request.resource.data.updatedAt == request.time
@@ -350,7 +365,10 @@ service cloud.firestore {
     }
 
     match /necklaces/{necklaceId} {
-      allow get, list: if isAuthenticated() && resource.data.get('ownerUid', '') == request.auth.uid;
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.get('ownerUid', '') == request.auth.uid;
+      allow list: if isAuthenticated() && resource.data.ownerUid == request.auth.uid;
       allow create, delete: if false;
       allow update: if isAuthenticated()
         && resource.data.get('ownerUid', '') == request.auth.uid
@@ -361,7 +379,10 @@ service cloud.firestore {
     }
 
     match /couples/{coupleId} {
-      allow get, list: if isAuthenticated() && request.auth.uid in resource.data.get('memberIds', []);
+      allow get: if isAuthenticated()
+        && resource != null
+        && request.auth.uid in resource.data.get('memberIds', []);
+      allow list: if isAuthenticated() && request.auth.uid in resource.data.memberIds;
       allow create: if isAuthenticated()
         && coupleId == request.auth.uid
         && coupleId.matches("^[A-Za-z0-9_-]{1,128}$")
@@ -396,7 +417,9 @@ service cloud.firestore {
           && request.resource.data.readAt == request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
           && isValidPulse(request.resource.data);
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.senderUid == request.auth.uid;
+        allow delete: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && resource.data.senderUid == request.auth.uid;
       }
 
       match /notes/{noteId} {
@@ -420,21 +443,26 @@ service cloud.firestore {
               && request.resource.data.openedAt == request.time
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['openedAt']))
           );
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+        allow delete: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && resource.data.authorUid == request.auth.uid
+          && !('openedAt' in resource.data);
 
         match /payload/{contentId} {
           allow list: if false;
           allow get: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
+            && resource != null
             && isNotePayloadReadable(coupleId, noteId);
           allow create: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
-            && exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
-            && get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('authorUid', '') == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+            && getAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data.get('authorUid', '') == request.auth.uid
+            && !('openedAt' in getAfter(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data)
             && request.resource.data.authorUid == request.auth.uid
             && request.resource.data.createdAt == request.time
             && isValidNotePayload(request.resource.data)
-            && isValidNotePayloadMedia(coupleId, noteId, request.resource.data);
+            && isValidNotePayloadMediaAfter(coupleId, noteId, request.resource.data);
           allow update: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
             && resource.data.authorUid == request.auth.uid
@@ -445,43 +473,57 @@ service cloud.firestore {
             && isValidNotePayloadMedia(coupleId, noteId, request.resource.data);
           allow delete: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
-            && resource.data.authorUid == request.auth.uid;
+            && resource != null
+            && resource.data.authorUid == request.auth.uid
+            && exists(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId))
+            && !('openedAt' in get(/databases/$(database)/documents/couples/$(coupleId)/notes/$(noteId)).data);
         }
       }
 
       match /capsules/{capsuleId} {
         allow get, list: if isActiveCoupleMember(coupleId);
         allow create: if isActiveCoupleMember(coupleId)
+          && isValidCapsule(request.resource.data)
           && request.resource.data.creatorUid == request.auth.uid
           && request.resource.data.createdAt == request.time
           && (request.resource.data.unlockType != 'DATE' || request.resource.data.unlockAt > request.time)
-          && isValidCapsule(request.resource.data);
+          && (request.resource.data.unlockType != 'SCAN_COUNT'
+            || request.resource.data.unlockScanTarget > get(/databases/$(database)/documents/couples/$(coupleId)).data.get('totalScanCount', 0));
         allow update: if isActiveCoupleMember(coupleId)
           && resource.data.creatorUid == request.auth.uid
+          && !isCapsuleUnlocked(coupleId, capsuleId)
           && areImmutableFieldsUnchanged(['creatorUid', 'createdAt', 'unlockType', 'unlockAt', 'unlockScanTarget'])
           && isValidCapsule(request.resource.data);
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.creatorUid == request.auth.uid;
+        allow delete: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && resource.data.creatorUid == request.auth.uid
+          && !isCapsuleUnlocked(coupleId, capsuleId);
 
         match /payload/{contentId} {
           allow list: if false;
           allow get: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
+            && resource != null
             && (resource.data.creatorUid == request.auth.uid || isCapsuleUnlocked(coupleId, capsuleId));
           allow create: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
-            && exists(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId))
-            && get(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.get('creatorUid', '') == request.auth.uid
+            && existsAfter(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId))
+            && getAfter(/databases/$(database)/documents/couples/$(coupleId)/capsules/$(capsuleId)).data.get('creatorUid', '') == request.auth.uid
+            && !isCapsuleUnlocked(coupleId, capsuleId)
             && request.resource.data.creatorUid == request.auth.uid
             && request.resource.data.createdAt == request.time
             && isValidCapsulePayload(request.resource.data);
           allow update: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
             && resource.data.creatorUid == request.auth.uid
+            && !isCapsuleUnlocked(coupleId, capsuleId)
             && areImmutableFieldsUnchanged(['creatorUid', 'createdAt'])
             && isValidCapsulePayload(request.resource.data);
           allow delete: if isActiveCoupleMember(coupleId)
             && contentId == 'content'
-            && resource.data.creatorUid == request.auth.uid;
+            && resource != null
+            && resource.data.creatorUid == request.auth.uid
+            && !isCapsuleUnlocked(coupleId, capsuleId);
         }
       }
 
@@ -495,7 +537,9 @@ service cloud.firestore {
           && resource.data.authorUid == request.auth.uid
           && areImmutableFieldsUnchanged(['authorUid', 'createdAt'])
           && isValidTimelineItem(request.resource.data);
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+        allow delete: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && resource.data.authorUid == request.auth.uid;
       }
 
       match /wishes/{wishId} {
@@ -514,7 +558,9 @@ service cloud.firestore {
             || (resource.data.addedByUid != request.auth.uid
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['completed', 'updatedAt']))
           );
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.addedByUid == request.auth.uid;
+        allow delete: if isActiveCoupleMember(coupleId)
+          && resource != null
+          && resource.data.addedByUid == request.auth.uid;
       }
 
       match /daily_answers/{answerId} {
@@ -531,11 +577,7 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time
           && isValidDailyAnswer(request.resource.data)
           && answerId == request.resource.data.questionId + '_' + request.auth.uid;
-        allow update: if isActiveCoupleMember(coupleId)
-          && resource.data.authorUid == request.auth.uid
-          && areImmutableFieldsUnchanged(['authorUid', 'questionId', 'createdAt'])
-          && isValidDailyAnswer(request.resource.data);
-        allow delete: if isActiveCoupleMember(coupleId) && resource.data.authorUid == request.auth.uid;
+        allow update, delete: if false;
       }
     }
 
