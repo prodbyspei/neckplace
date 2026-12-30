@@ -58,6 +58,7 @@ import com.neckplace.app.notifications.NeckplaceNotificationManager
 import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
 import com.neckplace.app.ui.CreateTimeCapsuleSheet
+import com.neckplace.app.ui.CreateTimelineMemorySheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
 import com.neckplace.app.ui.MoodQuickPickerSheet
@@ -88,6 +89,7 @@ import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.TimeCapsule
+import com.neckplace.core.model.TimelineMemory
 import com.neckplace.core.model.UnlockType
 import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
@@ -104,6 +106,7 @@ import com.neckplace.core.network.FirestoreCoupleRepository
 import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreNoteRepository
 import com.neckplace.core.network.FirestorePulseRepository
+import com.neckplace.core.network.FirestoreTimelineRepository
 import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.network.NotificationContract
 import com.neckplace.core.network.PairingCodePolicy
@@ -164,6 +167,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var capsuleRepository: FirestoreCapsuleRepository
+
+    @Inject
+    lateinit var timelineRepository: FirestoreTimelineRepository
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -258,10 +264,15 @@ class MainActivity : ComponentActivity() {
                 capsuleRepository.observeCapsules(activeCoupleId)
             }
             val timeCapsules by capsulesFlow.collectAsState(initial = emptyList())
+            val timelineFlow = remember(activeCoupleId) {
+                timelineRepository.observeTimeline(activeCoupleId)
+            }
+            val timelineMemories by timelineFlow.collectAsState(initial = emptyList())
             LaunchedEffect(activeCoupleId) {
                 if (BuildConfig.DEBUG && (activeCoupleId.isBlank() || activeCoupleId.startsWith("cpl_debug_") || activeCoupleId.startsWith("cpl_pair_"))) {
                     noteRepository.seedDebugPreviewNoteIfEmpty()
                     capsuleRepository.seedDebugPreviewCapsuleIfEmpty()
+                    timelineRepository.seedDebugPreviewMemoriesIfEmpty()
                 }
             }
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
@@ -570,6 +581,7 @@ class MainActivity : ComponentActivity() {
                                         pulseRepository.clearLocalPulses()
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
+                                        timelineRepository.clearLocalItems()
                                         lifecycleScope.launch {
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
@@ -702,6 +714,27 @@ class MainActivity : ComponentActivity() {
                                     onLoadCapsulePayload = { capsule ->
                                         capsuleRepository.loadCapsulePayload(observedCouple?.coupleId, capsule)
                                     },
+                                    timelineMemories = timelineMemories,
+                                    onCreateTimelineMemory = { title, description, mediaUrls, songUrl, tags, memoryDateMillis ->
+                                        timelineRepository.createMemory(
+                                            coupleId = observedCouple?.coupleId,
+                                            authorUid = activeOwnerUid,
+                                            title = title,
+                                            description = description,
+                                            mediaUrls = mediaUrls,
+                                            songUrl = songUrl,
+                                            tags = tags,
+                                            memoryDateEpochMillis = memoryDateMillis,
+                                        )
+                                    },
+                                    onDeleteTimelineMemory = { memory ->
+                                        lifecycleScope.launch {
+                                            val res = timelineRepository.deleteMemory(observedCouple?.coupleId, memory.id)
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
                                         activeTheme = couple.sharedTheme
@@ -714,6 +747,7 @@ class MainActivity : ComponentActivity() {
                                         pulseRepository.clearLocalPulses()
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
+                                        timelineRepository.clearLocalItems()
                                         Toast.makeText(
                                             this@MainActivity,
                                             "Çift bağı arşivlendi. Kolyen yeni eşleşmeye hazır.",
@@ -897,6 +931,16 @@ private fun NeckplaceAppShell(
         currentTotalScans: Int,
     ) -> NecklaceResult<TimeCapsule>,
     onLoadCapsulePayload: suspend (TimeCapsule) -> NecklaceResult<Pair<String?, String?>>,
+    timelineMemories: List<TimelineMemory>,
+    onCreateTimelineMemory: suspend (
+        title: String,
+        description: String,
+        mediaUrls: List<String>,
+        songUrl: String?,
+        tags: List<String>,
+        memoryDateEpochMillis: Long,
+    ) -> NecklaceResult<TimelineMemory>,
+    onDeleteTimelineMemory: (TimelineMemory) -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -926,6 +970,7 @@ private fun NeckplaceAppShell(
     var selectedNoteForRevealId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateCapsuleSheet by rememberSaveable { mutableStateOf(false) }
     var selectedCapsuleId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateMemorySheet by rememberSaveable { mutableStateOf(false) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -1109,6 +1154,13 @@ private fun NeckplaceAppShell(
         )
     }
 
+    if (showCreateMemorySheet) {
+        CreateTimelineMemorySheet(
+            onSubmit = onCreateTimelineMemory,
+            onDismiss = { showCreateMemorySheet = false },
+        )
+    }
+
     val activeRitualSerial = pairRitualSerial
     val activeRitualRawUrl = pairRitualRawUrl
     if (activeRitualSerial != null && activeRitualRawUrl != null) {
@@ -1212,11 +1264,14 @@ private fun NeckplaceAppShell(
             composable(NeckplaceRoutes.MEMORIES) {
                 MemoriesScreen(
                     onOpenScan = openScan,
+                    timelineMemories = timelineMemories,
                     secretNotes = secretNotes,
                     timeCapsules = timeCapsules,
                     currentTotalScans = effectiveTotalScans,
                     currentUid = currentUid,
                     partnerDisplayName = partnerProfile?.displayName,
+                    onCreateMemory = { showCreateMemorySheet = true },
+                    onDeleteMemory = onDeleteTimelineMemory,
                     onCreateSecretNote = { showCreateNoteSheet = true },
                     onSecretNoteClick = { note -> selectedNoteForRevealId = note.id },
                     onCreateTimeCapsule = { showCreateCapsuleSheet = true },
