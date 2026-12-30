@@ -74,15 +74,21 @@ fun NecklaceCertificateScreen(
     var selectedIndex by rememberSaveable(necklaces.size) { mutableIntStateOf(0) }
     var showCareGuide by rememberSaveable { mutableStateOf(false) }
     var showNicknameEditor by rememberSaveable { mutableStateOf(false) }
+    var showLostModeEditor by rememberSaveable { mutableStateOf(false) }
+    var showLostPreviewMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var showGiftTransfer by rememberSaveable { mutableStateOf(false) }
 
     val safeIndex = selectedIndex.coerceIn(0, (necklaces.size - 1).coerceAtLeast(0))
     val activeNecklace = necklaces.getOrNull(safeIndex)
+    val canEditActive = activeNecklace?.let {
+        LostAndTransferPolicy.canOwnerEditPreferences(it.status)
+    } ?: false
 
     if (showCareGuide) {
         CareGuideBottomSheet(onDismiss = { showCareGuide = false })
     }
 
-    if (showNicknameEditor && activeNecklace != null) {
+    if (showNicknameEditor && activeNecklace != null && canEditActive) {
         NicknameEditorBottomSheet(
             necklace = activeNecklace,
             onDismiss = { showNicknameEditor = false },
@@ -95,6 +101,42 @@ fun NecklaceCertificateScreen(
                 )
                 showNicknameEditor = false
             },
+        )
+    }
+
+    if (showLostModeEditor && activeNecklace != null && canEditActive) {
+        LostModeEditorSheet(
+            necklace = activeNecklace,
+            onDismiss = { showLostModeEditor = false },
+            onSave = { enabled, lostMessage ->
+                onUpdatePreferences(
+                    activeNecklace.serialNo,
+                    activeNecklace.nickname,
+                    enabled,
+                    lostMessage,
+                )
+                showLostModeEditor = false
+            },
+            onPreviewFinderView = { preview ->
+                showLostModeEditor = false
+                showLostPreviewMessage = preview
+            },
+        )
+    }
+
+    if (showLostPreviewMessage != null && activeNecklace != null) {
+        LostFoundSheet(
+            serialNo = activeNecklace.serialNo,
+            modelCode = activeNecklace.modelCode,
+            message = showLostPreviewMessage,
+            onDismiss = { showLostPreviewMessage = null },
+        )
+    }
+
+    if (showGiftTransfer && activeNecklace != null) {
+        GiftTransferSheet(
+            necklace = activeNecklace,
+            onDismiss = { showGiftTransfer = false },
         )
     }
 
@@ -269,7 +311,7 @@ fun NecklaceCertificateScreen(
 
         NeckplaceMetalCard(
             modifier = Modifier.fillMaxWidth(),
-            onClick = { showNicknameEditor = true },
+            onClick = if (canEditActive) ({ showNicknameEditor = true }) else null,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -283,22 +325,32 @@ fun NecklaceCertificateScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = activeNecklace.nickname ?: "Kolyene özel bir isim eklemek için dokun",
+                        text = if (!canEditActive) {
+                            "Dondurulmuş kolyede düzenleme yapılamaz"
+                        } else {
+                            activeNecklace.nickname ?: "Kolyene özel bir isim eklemek için dokun"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = "Takma Adı Düzenle",
-                    tint = MaterialTheme.colorScheme.primary,
-                )
+                if (canEditActive) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Takma Adı Düzenle",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorder = activeNecklace.lostModeEnabled,
+            onClick = if (canEditActive) ({ showLostModeEditor = true }) else null,
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -306,18 +358,23 @@ fun NecklaceCertificateScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Kayıp Modu",
+                        text = "Kayıp / Çalıntı Modu",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Bulan kişi güvenli iletişim mesajını görür",
+                        text = when {
+                            !canEditActive -> "Dondurulmuş kolyede değiştirilemez"
+                            activeNecklace.lostModeEnabled -> "Açık · Mesajı düzenlemek veya önizlemek için dokun"
+                            else -> "Kapalı · Güvenli iletişim mesajı ayarlamak için dokun"
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
                 Switch(
                     checked = activeNecklace.lostModeEnabled,
+                    enabled = canEditActive,
                     onCheckedChange = { enabled ->
                         onUpdatePreferences(
                             activeNecklace.serialNo,
@@ -344,6 +401,11 @@ fun NecklaceCertificateScreen(
         NeckplaceSecondaryButton(
             text = "Bakım Rehberi",
             onClick = { showCareGuide = true },
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        NeckplaceSecondaryButton(
+            text = "Hediye / Devir ve Sıfırlama",
+            onClick = { showGiftTransfer = true },
         )
     }
 }

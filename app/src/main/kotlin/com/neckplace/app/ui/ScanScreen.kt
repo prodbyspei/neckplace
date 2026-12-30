@@ -108,6 +108,8 @@ fun ScanScreen(
     var wizardClaimResult by remember { mutableStateOf<ClaimResult?>(null) }
     var wizardError by remember { mutableStateOf<String?>(null) }
     var activeScanRequest by remember { mutableStateOf<TagVerificationRequest?>(null) }
+    var showLostFoundSheet by remember { mutableStateOf(false) }
+    var showLockedSheet by remember { mutableStateOf(false) }
 
     fun handleEvent(event: NfcReadEvent, simLabel: String? = null) {
         lastWriteResult = null
@@ -129,16 +131,21 @@ fun ScanScreen(
                         is NecklaceResult.Success -> {
                             val outcome = result.value
                             lastScanOutcome = outcome
-                            if (outcome.action == ScanAction.CLAIM_WIZARD) {
-                                wizardSummary = outcome.necklace
-                                wizardClaimResult = null
-                                wizardError = null
-                                wizardStep = ClaimWizardStep.VERIFYING
-                                showClaimWizard = true
-                                delay(VERIFY_ANIMATION_DELAY_MS)
-                                if (showClaimWizard && wizardStep == ClaimWizardStep.VERIFYING) {
-                                    wizardStep = ClaimWizardStep.PREVIEW
+                            when (outcome.action) {
+                                ScanAction.CLAIM_WIZARD -> {
+                                    wizardSummary = outcome.necklace
+                                    wizardClaimResult = null
+                                    wizardError = null
+                                    wizardStep = ClaimWizardStep.VERIFYING
+                                    showClaimWizard = true
+                                    delay(VERIFY_ANIMATION_DELAY_MS)
+                                    if (showClaimWizard && wizardStep == ClaimWizardStep.VERIFYING) {
+                                        wizardStep = ClaimWizardStep.PREVIEW
+                                    }
                                 }
+                                ScanAction.LOST_FOUND -> showLostFoundSheet = true
+                                ScanAction.LOCKED -> showLockedSheet = true
+                                else -> Unit
                             }
                         }
                         is NecklaceResult.Failure -> {
@@ -272,6 +279,23 @@ fun ScanScreen(
                 wizardStep = ClaimWizardStep.NICKNAME
             },
             onDismiss = { showClaimWizard = false },
+        )
+    }
+
+    if (showLostFoundSheet && lastScanOutcome?.action == ScanAction.LOST_FOUND) {
+        val outcome = lastScanOutcome!!
+        LostFoundSheet(
+            serialNo = outcome.necklace.serialNo,
+            modelCode = outcome.necklace.modelCode,
+            message = outcome.lostFound?.message,
+            onDismiss = { showLostFoundSheet = false },
+        )
+    }
+
+    if (showLockedSheet && lastScanOutcome?.action == ScanAction.LOCKED) {
+        LockedNecklaceSheet(
+            serialNo = lastScanOutcome!!.necklace.serialNo,
+            onDismiss = { showLockedSheet = false },
         )
     }
 

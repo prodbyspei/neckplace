@@ -124,7 +124,7 @@ flowchart LR
 - [x] **Gün 16 — Kolye Kayıt Sihirbazı:** Animasyonlu "Kolyeni telefona yaklaştır" ekranı, titreşim ve anlık tarama geri bildirimi. *(Tamamlandı — 30 Aralık 2026, çok adımlı `NecklaceClaimWizardSheet`, NTAG213/215/216/424, tekli ve çift seti `pairGroupId` desteği)*
 - [x] **Gün 17 — Doğrulama & Sahiplik Atama:** Sunucu taraflı kolye doğrulama (`boş`, `sana ait`, `başkasına kayıtlı`, `geçersiz/sahte`). *(Tamamlandı — 30 Aralık 2026, `CloudRunTagVerificationService`, saf Kotlin `NecklaceApiJsonCodec`, Bearer ID token + `Idempotency-Key` + tüm hata kodları)*
 - [x] **Gün 18 — Dijital Sertifika & "Kolyem":** Kolye modeli, seri numarası, üretim/kayıt tarihi, toplam okutma sayısı, hediye notu ve bakım rehberi ekranı. *(Tamamlandı — 30 Aralık 2026, `FirestoreNecklaceRepository`, çoklu kolye seçici, takma ad düzenleyici ve takı/NFC bakım rehberi)*
-- [ ] **Gün 19 — Kayıp / Çalıntı Modu & Devir:** Kolyeyi dondurma, bulan kişinin görebileceği güvenli "Lost & Found" mesajı ve hediye/sıfırlama akışı.
+- [x] **Gün 19 — Kayıp / Çalıntı Modu & Devir:** Kolyeyi dondurma, bulan kişinin görebileceği güvenli "Lost & Found" mesajı ve hediye/sıfırlama akışı. *(Tamamlandı — 30 Aralık 2026 — Faz 2 tamamlandı!)*
 
 ### Faz 3 — Çift Eşleştirme & Anlık Bağ (Gün 20–26)
 - [ ] **Gün 20 — Davet Kodu & QR Eşleşme:** 6 haneli kod üretme/girme ve CameraX/ML Kit ile QR tarayarak çift olma.
