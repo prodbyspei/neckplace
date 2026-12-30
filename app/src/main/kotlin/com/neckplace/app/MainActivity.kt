@@ -60,6 +60,7 @@ import com.neckplace.app.ui.CoupleArchiveAndExportSheet
 import com.neckplace.app.ui.CreateSecretNoteSheet
 import com.neckplace.app.ui.CreateTimeCapsuleSheet
 import com.neckplace.app.ui.CreateTimelineMemorySheet
+import com.neckplace.app.ui.CreateWishSheet
 import com.neckplace.app.ui.DailyQuestionSheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
@@ -104,6 +105,8 @@ import com.neckplace.core.model.TimeCapsule
 import com.neckplace.core.model.TimelineMemory
 import com.neckplace.core.model.UnlockType
 import com.neckplace.core.model.UserProfile
+import com.neckplace.core.model.WishCategory
+import com.neckplace.core.model.WishItem
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunPairingFactory
 import com.neckplace.core.network.CloudRunVerificationFactory
@@ -125,6 +128,7 @@ import com.neckplace.core.network.FirestoreNoteRepository
 import com.neckplace.core.network.FirestorePulseRepository
 import com.neckplace.core.network.FirestoreTimelineRepository
 import com.neckplace.core.network.FirestoreUserRepository
+import com.neckplace.core.network.FirestoreWishRepository
 import com.neckplace.core.network.IncomingNotificationPayload
 import com.neckplace.core.network.MilestoneCountdown
 import com.neckplace.core.network.MilestonesCalculator
@@ -200,6 +204,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var dailyQuestionRepository: FirestoreDailyQuestionRepository
+
+    @Inject
+    lateinit var wishRepository: FirestoreWishRepository
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -352,8 +359,13 @@ class MainActivity : ComponentActivity() {
                     capsuleRepository.seedDebugPreviewCapsuleIfEmpty()
                     timelineRepository.seedDebugPreviewMemoriesIfEmpty()
                     dailyQuestionRepository.seedDebugPreviewAnswersIfEmpty(myUid = activeOwnerUid)
+                    wishRepository.seedDebugPreviewWishesIfEmpty()
                 }
             }
+            val wishesFlow = remember(activeCoupleId) {
+                wishRepository.observeWishes(activeCoupleId)
+            }
+            val wishItems by wishesFlow.collectAsState(initial = emptyList())
             val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
             val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
             val todayPrompt = remember { DailyQuestionDocumentMapper.promptForDate() }
@@ -697,6 +709,7 @@ class MainActivity : ComponentActivity() {
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
                                         dailyQuestionRepository.clearLocalAnswers()
+                                        wishRepository.clearLocalWishes()
                                         partnerTodayAnswer = null
                                         milestoneScheduler.cancel()
                                         milestoneReminderPreferences.clearAll()
@@ -974,6 +987,36 @@ class MainActivity : ComponentActivity() {
                                     onRefreshDailyPartnerAnswer = {
                                         partnerRefreshTick++
                                     },
+                                    wishItems = wishItems,
+                                    onCreateWish = { title, notes, category ->
+                                        wishRepository.createWish(
+                                            coupleId = observedCouple?.coupleId,
+                                            addedByUid = activeOwnerUid,
+                                            title = title,
+                                            notes = notes,
+                                            category = category,
+                                        )
+                                    },
+                                    onToggleWishCompleted = { wish, completed ->
+                                        lifecycleScope.launch {
+                                            val res = wishRepository.toggleWishCompleted(
+                                                coupleId = observedCouple?.coupleId,
+                                                wishId = wish.id,
+                                                completed = completed,
+                                            )
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
+                                    onDeleteWish = { wish ->
+                                        lifecycleScope.launch {
+                                            val res = wishRepository.deleteWish(observedCouple?.coupleId, wish.id)
+                                            if (res is NecklaceResult.Failure) {
+                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    },
                                     onCoupleArchived = {
                                         profileCoupleId = ""
                                         hasObservedInitialPulseSnapshot = false
@@ -984,6 +1027,7 @@ class MainActivity : ComponentActivity() {
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
                                         dailyQuestionRepository.clearLocalAnswers()
+                                        wishRepository.clearLocalWishes()
                                         partnerTodayAnswer = null
                                         cachedTimelineState = CachedTimelineState()
                                         milestoneScheduler.cancel()
@@ -1201,6 +1245,10 @@ private fun NeckplaceAppShell(
     dailyQuestionState: DailyQuestionState,
     onSubmitDailyAnswer: suspend (String, String) -> NecklaceResult<DailyAnswer>,
     onRefreshDailyPartnerAnswer: suspend () -> Unit,
+    wishItems: List<WishItem>,
+    onCreateWish: suspend (String, String?, WishCategory) -> NecklaceResult<WishItem>,
+    onToggleWishCompleted: (WishItem, Boolean) -> Unit,
+    onDeleteWish: (WishItem) -> Unit,
     onCouplePaired: (Couple) -> Unit,
     onCoupleArchived: () -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -1226,6 +1274,7 @@ private fun NeckplaceAppShell(
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var showMilestonesSheet by rememberSaveable { mutableStateOf(false) }
     var showDailyQuestionSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreateWishSheet by rememberSaveable { mutableStateOf(false) }
     var showMoodPickerSheet by rememberSaveable { mutableStateOf(false) }
     var showArchiveSheet by rememberSaveable { mutableStateOf(false) }
     var showCreateNoteSheet by rememberSaveable { mutableStateOf(false) }
@@ -1467,6 +1516,13 @@ private fun NeckplaceAppShell(
         )
     }
 
+    if (showCreateWishSheet) {
+        CreateWishSheet(
+            onSubmit = onCreateWish,
+            onDismiss = { showCreateWishSheet = false },
+        )
+    }
+
     val activeRitualSerial = pairRitualSerial
     val activeRitualRawUrl = pairRitualRawUrl
     if (activeRitualSerial != null && activeRitualRawUrl != null) {
@@ -1588,6 +1644,10 @@ private fun NeckplaceAppShell(
                     onSecretNoteClick = { note -> selectedNoteForRevealId = note.id },
                     onCreateTimeCapsule = { showCreateCapsuleSheet = true },
                     onTimeCapsuleClick = { capsule -> selectedCapsuleId = capsule.id },
+                    wishes = wishItems,
+                    onCreateWish = { showCreateWishSheet = true },
+                    onToggleWishCompleted = onToggleWishCompleted,
+                    onDeleteWish = onDeleteWish,
                 )
             }
             composable(NeckplaceRoutes.SETTINGS) {

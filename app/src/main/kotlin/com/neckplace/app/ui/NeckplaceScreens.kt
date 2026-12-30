@@ -60,6 +60,7 @@ import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.model.TimeCapsule
 import com.neckplace.core.model.TimelineMemory
+import com.neckplace.core.model.WishItem
 import com.neckplace.core.network.DailyQuestionState
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.MilestoneCountdown
@@ -782,6 +783,10 @@ fun MemoriesScreen(
     onSecretNoteClick: (SecretNote) -> Unit = {},
     onCreateTimeCapsule: () -> Unit = {},
     onTimeCapsuleClick: (TimeCapsule) -> Unit = {},
+    wishes: List<WishItem> = emptyList(),
+    onCreateWish: () -> Unit = {},
+    onToggleWishCompleted: (WishItem, Boolean) -> Unit = { _, _ -> },
+    onDeleteWish: (WishItem) -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val subTabs = listOf("Tünel", "Not & Kapsül", "İstekler")
@@ -877,21 +882,14 @@ fun MemoriesScreen(
                 )
             }
             else -> {
-                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
-                    SectionOverlineLabel(text = "HAYAL PANOSU")
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "Kuzey Işıklarını Birlikte İzle",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Kategori: Seyahat · Ortak hedef",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                WishBoardSection(
+                    wishes = wishes,
+                    currentUid = currentUid,
+                    partnerDisplayName = partnerDisplayName,
+                    onCreateWish = onCreateWish,
+                    onToggleCompleted = onToggleWishCompleted,
+                    onDeleteWish = onDeleteWish,
+                )
             }
         }
     }
