@@ -74,6 +74,7 @@ fun ScanScreen(
     onClose: () -> Unit,
     initialEvent: NfcReadEvent? = null,
     onConsumeInitialEvent: () -> Unit = {},
+    cloudRunVerifier: TagVerificationService? = null,
 ) {
     val context = LocalContext.current
     val activity = remember(context) { context.findActivity() }
@@ -82,9 +83,13 @@ fun ScanScreen(
     val scope = rememberCoroutineScope()
     val availabilityChecker = remember(context) { NfcAvailabilityChecker(context) }
     val readerController = remember { NfcReaderController() }
-    // Production Cloud Run verifier replaces this in Day 17 (#30); never bind fake in release.
-    val verifier: TagVerificationService? = remember {
-        if (BuildConfig.DEBUG) FakeTagVerificationService() else null
+    val fakeDebugVerifier = remember { if (BuildConfig.DEBUG) FakeTagVerificationService() else null }
+    var useCloudRunInDebug by remember { mutableStateOf(false) }
+    // Production Cloud Run verifier is ALWAYS enforced in release builds.
+    val verifier: TagVerificationService? = if (BuildConfig.DEBUG && !useCloudRunInDebug) {
+        fakeDebugVerifier
+    } else {
+        cloudRunVerifier
     }
 
     var availability by remember { mutableStateOf(availabilityChecker.check()) }
@@ -309,6 +314,23 @@ fun ScanScreen(
             } else {
                 Spacer(modifier = Modifier.size(48.dp))
             }
+        }
+
+        if (BuildConfig.DEBUG) {
+            Spacer(modifier = Modifier.height(6.dp))
+            MoodChip(
+                label = if (useCloudRunInDebug) {
+                    "Doğrulayıcı: Cloud Run HTTP"
+                } else {
+                    "Doğrulayıcı: Debug Simülatör"
+                },
+                dotColor = if (useCloudRunInDebug) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    NeckplaceThemeTokens.extendedColors.success
+                },
+                onClick = { useCloudRunInDebug = !useCloudRunInDebug },
+            )
         }
 
         Column(
