@@ -71,10 +71,11 @@ import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.model.UserProfile
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunPairingFactory
 import com.neckplace.core.network.CloudRunVerificationFactory
-import com.neckplace.core.network.CoupleDocumentMapper
+import com.neckplace.core.network.CoupleDashboardMapper
 import com.neckplace.core.network.DebugLocalPairingService
 import com.neckplace.core.network.FirebaseRuntime
 import com.neckplace.core.network.FirestoreCoupleRepository
@@ -175,13 +176,31 @@ class MainActivity : ComponentActivity() {
             }
             val localCouple by coupleRepository.localCouple.collectAsState(initial = null)
             val activeCoupleId = localCouple?.coupleId?.takeIf { it.isNotBlank() } ?: profileCoupleId
-            val observedCouple by coupleRepository
-                .observeActiveCouple(activeCoupleId)
-                .collectAsState(initial = localCouple)
+            val activeCoupleFlow = remember(activeCoupleId) {
+                coupleRepository.observeActiveCouple(activeCoupleId)
+            }
+            val observedCouple by activeCoupleFlow.collectAsState(initial = localCouple)
             val relationshipDates by coupleRepository.localDates.collectAsState(initial = RelationshipDates())
-            val observedNecklaces by necklaceRepository
-                .observeMyNecklaces(activeOwnerUid)
-                .collectAsState(initial = emptyList())
+            val partnerUid = CoupleDashboardMapper.resolvePartnerUid(observedCouple, activeOwnerUid)
+            val isDebugPartnerPreview = BuildConfig.DEBUG && partnerUid == "partner_debug_demo"
+            val partnerProfileFlow = remember(partnerUid) {
+                userRepository.observeUserProfile(partnerUid)
+            }
+            val remotePartnerProfile by partnerProfileFlow.collectAsState(initial = null)
+            val partnerProfile = if (isDebugPartnerPreview) {
+                UserProfile(
+                    uid = "partner_debug_demo",
+                    displayName = "Ece (Örnek)",
+                    mood = Mood.MISSING_YOU,
+                    coupleId = activeCoupleId,
+                )
+            } else {
+                remotePartnerProfile
+            }
+            val myNecklacesFlow = remember(activeOwnerUid) {
+                necklaceRepository.observeMyNecklaces(activeOwnerUid)
+            }
+            val observedNecklaces by myNecklacesFlow.collectAsState(initial = emptyList())
             val isShowingSampleNecklace = BuildConfig.DEBUG && observedNecklaces.isEmpty()
             val displayNecklaces = if (isShowingSampleNecklace) {
                 listOf(
@@ -459,6 +478,8 @@ class MainActivity : ComponentActivity() {
                                     pendingPairCode = pendingPairCode,
                                     onConsumePairCode = { incomingPairCode.value = null },
                                     activeCouple = observedCouple,
+                                    partnerProfile = partnerProfile,
+                                    isDebugPartnerPreview = isDebugPartnerPreview,
                                     relationshipDates = relationshipDates,
                                     onCouplePaired = { couple ->
                                         coupleRepository.recordLocalCouple(couple)
@@ -587,6 +608,8 @@ private fun NeckplaceAppShell(
     pendingPairCode: String?,
     onConsumePairCode: () -> Unit,
     activeCouple: Couple?,
+    partnerProfile: UserProfile?,
+    isDebugPartnerPreview: Boolean,
     relationshipDates: RelationshipDates,
     onCouplePaired: (Couple) -> Unit,
     onPairRitualCompleted: (Couple, SharedTheme, RelationshipDates) -> Unit,
@@ -607,33 +630,31 @@ private fun NeckplaceAppShell(
     var showDatesSheet by rememberSaveable { mutableStateOf(false) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastPulseEpochMillis by rememberSaveable { mutableStateOf<Long?>(null) }
 
-    val annivMillis = relationshipDates.anniversaryDateEpochMillis
-    val metMillis = relationshipDates.firstMetDateEpochMillis
-    val startEpoch = annivMillis ?: metMillis
-    val isPaired = activeCouple != null
-    val daysTogetherLabel = when {
-        startEpoch != null -> "${CoupleDocumentMapper.daysTogetherSince(startEpoch)} Gün"
-        isPaired -> "Tarih Ekle"
-        else -> "342 Gün"
-    }
-    val daysTogetherSubtitle = when {
-        annivMillis != null -> "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)}"
-        metMillis != null -> "Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
-        isPaired -> "Özel gününüzü ve ortak temanızı belirlemek için dokun"
-        else -> "Birlikte geçen zaman (örnek veri · düzenlemek için dokun)"
-    }
-    val datesSummaryLabel = when {
-        annivMillis != null && metMillis != null ->
-            "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)} · Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
-        annivMillis != null -> "Yıldönümü: ${CoupleDocumentMapper.formatEpochForDisplay(annivMillis)}"
-        metMillis != null -> "Tanışma: ${CoupleDocumentMapper.formatEpochForDisplay(metMillis)}"
-        else -> "Yıldönümü ve tanışma tarihi ekle"
-    }
+    val totalNecklaceScans = myNecklaces.sumOf { it.scanCount }
+    val dashboard = CoupleDashboardMapper.buildDashboardState(
+        couple = activeCouple,
+        partnerProfile = partnerProfile,
+        dates = relationshipDates,
+        totalNecklaceScans = totalNecklaceScans,
+        lastPulseEpochMillis = lastPulseEpochMillis,
+        isDebugPartnerPreview = isDebugPartnerPreview,
+    )
 
     val openScan = {
         navController.navigate(NeckplaceRoutes.SCAN) {
             launchSingleTop = true
+        }
+    }
+
+    val openCertificate = {
+        navController.navigate(NeckplaceRoutes.NECKLACE) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
         }
     }
 
@@ -762,11 +783,11 @@ private fun NeckplaceAppShell(
                             launchSingleTop = true
                         }
                     },
-                    isPaired = isPaired,
+                    dashboard = dashboard,
                     onOpenPairing = { showPairingSheet = true },
-                    daysTogetherLabel = daysTogetherLabel,
-                    daysTogetherSubtitle = daysTogetherSubtitle,
                     onEditDates = { showDatesSheet = true },
+                    onOpenCertificate = openCertificate,
+                    onPulseSent = { lastPulseEpochMillis = System.currentTimeMillis() },
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
@@ -794,7 +815,7 @@ private fun NeckplaceAppShell(
                             launchSingleTop = true
                         }
                     },
-                    datesSummaryLabel = datesSummaryLabel,
+                    datesSummaryLabel = dashboard.datesSummaryLabel,
                     onEditDates = { showDatesSheet = true },
                     onSignOut = onSignOut,
                 )

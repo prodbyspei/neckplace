@@ -8,6 +8,10 @@ import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.UserProfile
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -23,6 +27,27 @@ class FirestoreUserRepository @Inject constructor(
 
     val isRemoteAvailable: Boolean
         get() = firebaseRuntime.firestore != null
+
+    fun observeUserProfile(uid: String?): Flow<UserProfile?> {
+        val cleanUid = uid?.trim().orEmpty()
+        val db = firebaseRuntime.firestore
+        if (db == null || cleanUid.isEmpty() || cleanUid == "partner_debug_demo") {
+            return flowOf(cachedLocalProfile?.takeIf { it.uid == cleanUid })
+        }
+        return callbackFlow {
+            val reg = db.collection(COLLECTION_USERS)
+                .document(cleanUid)
+                .addSnapshotListener { snap, error ->
+                    if (error != null) {
+                        trySend(null)
+                        return@addSnapshotListener
+                    }
+                    val profile = snap?.data?.let { UserProfileDocumentMapper.mapToUserProfile(it, cleanUid) }
+                    trySend(profile)
+                }
+            awaitClose { reg.remove() }
+        }
+    }
 
     suspend fun loadUserProfile(uid: String): NecklaceResult<UserProfile?> {
         val db = firebaseRuntime.firestore
