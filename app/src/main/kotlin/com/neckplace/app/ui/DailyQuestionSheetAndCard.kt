@@ -348,12 +348,13 @@ fun DailyQuestionSheet(
                             }
                             NeckplaceSecondaryButton(
                                 text = if (isRefreshing) "Kontrol ediliyor..." else "Partner Yanıtını Yenile",
-                                enabled = !isRefreshing,
                                 onClick = {
-                                    isRefreshing = true
-                                    scope.launch {
-                                        onRefreshPartnerAnswer()
-                                        isRefreshing = false
+                                    if (!isRefreshing) {
+                                        isRefreshing = true
+                                        scope.launch {
+                                            onRefreshPartnerAnswer()
+                                            isRefreshing = false
+                                        }
                                     }
                                 },
                             )
