@@ -214,4 +214,10 @@ abstract class NetworkBindingsModule {
     abstract fun bindAuthRepository(
         impl: FirebaseAuthRepository,
     ): AuthRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindNecklaceRepository(
+        impl: FirestoreNecklaceRepository,
+    ): com.neckplace.core.model.NecklaceRepository
 }

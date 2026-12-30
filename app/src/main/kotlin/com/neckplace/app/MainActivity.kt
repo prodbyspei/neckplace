@@ -50,7 +50,7 @@ import com.neckplace.app.auth.AuthRoutingPolicy
 import com.neckplace.app.auth.GoogleSignInHelper
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
-import com.neckplace.app.ui.NecklaceScreen
+import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
 import com.neckplace.app.ui.OnboardingAuthScreen
 import com.neckplace.app.ui.ProfileSetupScreen
@@ -59,12 +59,16 @@ import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.displayLabelTr
 import com.neckplace.core.database.LocalSessionPreferences
 import com.neckplace.core.model.AuthRepository
+import com.neckplace.core.model.ChipType
 import com.neckplace.core.model.Mood
+import com.neckplace.core.model.Necklace
 import com.neckplace.core.model.NecklaceResult
+import com.neckplace.core.model.NecklaceStatus
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.network.AppLocale
 import com.neckplace.core.network.CloudRunVerificationFactory
 import com.neckplace.core.network.FirebaseRuntime
+import com.neckplace.core.network.FirestoreNecklaceRepository
 import com.neckplace.core.network.FirestoreUserRepository
 import com.neckplace.core.network.TagVerificationService
 import com.neckplace.core.nfc.NdefMessageParser
@@ -107,6 +111,9 @@ class MainActivity : ComponentActivity() {
     lateinit var userRepository: FirestoreUserRepository
 
     @Inject
+    lateinit var necklaceRepository: FirestoreNecklaceRepository
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     private val incomingNfcEvent = MutableStateFlow<NfcReadEvent?>(null)
@@ -135,9 +142,32 @@ class MainActivity : ComponentActivity() {
             var profileLocaleCode by rememberSaveable { mutableStateOf(AppLocale.TR.code) }
             var isSavingProfile by rememberSaveable { mutableStateOf(false) }
             var profileErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
+            var necklaceErrorMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
             val pendingEvent by incomingNfcEvent.collectAsState()
             val signedInUser by authRepository.currentUser.collectAsState(initial = null)
+            val activeOwnerUid = signedInUser?.uid ?: "debug-preview-user"
+            val observedNecklaces by necklaceRepository
+                .observeMyNecklaces(activeOwnerUid)
+                .collectAsState(initial = emptyList())
+            val isShowingSampleNecklace = BuildConfig.DEBUG && observedNecklaces.isEmpty()
+            val displayNecklaces = if (isShowingSampleNecklace) {
+                listOf(
+                    Necklace(
+                        serialNo = "NP-2026-000123",
+                        chipType = ChipType.NTAG213,
+                        modelCode = "SILVER_HEART_V1",
+                        pairGroupId = "PG-2026-DEMO",
+                        ownerUid = activeOwnerUid,
+                        status = NecklaceStatus.ACTIVE,
+                        nickname = "İlk Hediyem",
+                        lostModeEnabled = false,
+                        scanCount = 12,
+                    ),
+                )
+            } else {
+                observedNecklaces
+            }
             val profileMood = Mood.entries.firstOrNull { it.name == profileMoodName } ?: Mood.HAPPY
             val profileLocale = AppLocale.fromCode(profileLocaleCode)
 
@@ -347,6 +377,41 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     cloudRunVerifier = cloudRunVerifier,
+                                    myNecklaces = displayNecklaces,
+                                    isSampleNecklacePreview = isShowingSampleNecklace,
+                                    necklaceErrorMessage = necklaceErrorMessage,
+                                    onUpdateNecklacePreferences = { serial, nickname, lostEnabled, lostMsg ->
+                                        necklaceErrorMessage = null
+                                        lifecycleScope.launch {
+                                            if (isShowingSampleNecklace) {
+                                                val sample = displayNecklaces.firstOrNull { it.serialNo == serial }
+                                                if (sample != null) {
+                                                    necklaceRepository.recordClaimedLocalNecklace(
+                                                        sample.copy(
+                                                            nickname = nickname,
+                                                            lostModeEnabled = lostEnabled,
+                                                            lostMessage = lostMsg,
+                                                        ),
+                                                    )
+                                                }
+                                            } else {
+                                                val res = necklaceRepository.updateNecklacePreferences(
+                                                    serialNo = serial,
+                                                    nickname = nickname,
+                                                    lostModeEnabled = lostEnabled,
+                                                    lostMessage = lostMsg,
+                                                )
+                                                if (res is NecklaceResult.Failure) {
+                                                    necklaceErrorMessage = res.error.message
+                                                }
+                                            }
+                                        }
+                                    },
+                                    onNecklaceClaimed = { claimed ->
+                                        necklaceRepository.recordClaimedLocalNecklace(
+                                            claimed.copy(ownerUid = activeOwnerUid),
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -428,6 +493,11 @@ private fun NeckplaceAppShell(
     onSaveProfile: (String, String?, Mood, AppLocale, () -> Unit) -> Unit,
     onSignOut: () -> Unit,
     cloudRunVerifier: TagVerificationService,
+    myNecklaces: List<Necklace>,
+    isSampleNecklacePreview: Boolean,
+    necklaceErrorMessage: String?,
+    onUpdateNecklacePreferences: (String, String?, Boolean, String?) -> Unit,
+    onNecklaceClaimed: (Necklace) -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -525,7 +595,13 @@ private fun NeckplaceAppShell(
                 )
             }
             composable(NeckplaceRoutes.NECKLACE) {
-                NecklaceScreen(onOpenScan = openScan)
+                NecklaceCertificateScreen(
+                    necklaces = myNecklaces,
+                    isSamplePreview = isSampleNecklacePreview,
+                    errorMessage = necklaceErrorMessage,
+                    onOpenScan = openScan,
+                    onUpdatePreferences = onUpdateNecklacePreferences,
+                )
             }
             composable(NeckplaceRoutes.MEMORIES) {
                 MemoriesScreen(onOpenScan = openScan)
@@ -597,6 +673,7 @@ private fun NeckplaceAppShell(
                     initialEvent = pendingNfcEvent,
                     onConsumeInitialEvent = onConsumePendingNfc,
                     cloudRunVerifier = cloudRunVerifier,
+                    onNecklaceClaimed = onNecklaceClaimed,
                 )
             }
         }
