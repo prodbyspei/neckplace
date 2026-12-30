@@ -61,6 +61,7 @@ import com.neckplace.app.ui.CreateTimeCapsuleSheet
 import com.neckplace.app.ui.CreateTimelineMemorySheet
 import com.neckplace.app.ui.HomeScreen
 import com.neckplace.app.ui.MemoriesScreen
+import com.neckplace.app.ui.MemoryDetailSheet
 import com.neckplace.app.ui.MoodQuickPickerSheet
 import com.neckplace.app.ui.NecklaceCertificateScreen
 import com.neckplace.app.ui.NeckplaceSplashScreen
@@ -75,7 +76,11 @@ import com.neckplace.app.ui.ScanScreen
 import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.ViewTimeCapsuleSheet
 import com.neckplace.app.ui.displayLabelTr
+import com.neckplace.core.database.CachedTimelineState
+import com.neckplace.core.database.LocalMemoryComment
 import com.neckplace.core.database.LocalSessionPreferences
+import com.neckplace.core.database.MemoryReaction
+import com.neckplace.core.database.TimelineOfflineCache
 import com.neckplace.core.model.AuthRepository
 import com.neckplace.core.model.ChipType
 import com.neckplace.core.model.Couple
@@ -170,6 +175,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var timelineRepository: FirestoreTimelineRepository
+
+    @Inject
+    lateinit var timelineOfflineCache: TimelineOfflineCache
 
     @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
@@ -268,6 +276,27 @@ class MainActivity : ComponentActivity() {
                 timelineRepository.observeTimeline(activeCoupleId)
             }
             val timelineMemories by timelineFlow.collectAsState(initial = emptyList())
+            val timelineCacheKey = activeCoupleId.ifBlank { "local_preview" }
+            var cachedTimelineState by remember(timelineCacheKey) { mutableStateOf(CachedTimelineState()) }
+            LaunchedEffect(timelineCacheKey) {
+                cachedTimelineState = timelineOfflineCache.loadMemories(timelineCacheKey)
+            }
+            LaunchedEffect(timelineCacheKey, timelineMemories) {
+                if (timelineMemories.isNotEmpty()) {
+                    val now = System.currentTimeMillis()
+                    timelineOfflineCache.saveMemories(timelineCacheKey, timelineMemories, now)
+                    cachedTimelineState = CachedTimelineState(
+                        memories = timelineMemories,
+                        cachedAtEpochMillis = now,
+                    )
+                }
+            }
+            val effectiveTimelineMemories = timelineMemories.ifEmpty { cachedTimelineState.memories }
+            val isTimelineOfflineCached = cachedTimelineState.cachedAtEpochMillis != null &&
+                effectiveTimelineMemories.isNotEmpty()
+            val offlineCacheStatusLabel = cachedTimelineState.cachedAtEpochMillis?.let {
+                "Çevrimdışı hazır"
+            }
             LaunchedEffect(activeCoupleId) {
                 if (BuildConfig.DEBUG && (activeCoupleId.isBlank() || activeCoupleId.startsWith("cpl_debug_") || activeCoupleId.startsWith("cpl_pair_"))) {
                     noteRepository.seedDebugPreviewNoteIfEmpty()
@@ -583,6 +612,7 @@ class MainActivity : ComponentActivity() {
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
                                         lifecycleScope.launch {
+                                            timelineOfflineCache.clearMemories()
                                             authRepository.signOut()
                                             GoogleSignInHelper.clearCredentialState(this@MainActivity)
                                         }
@@ -714,7 +744,29 @@ class MainActivity : ComponentActivity() {
                                     onLoadCapsulePayload = { capsule ->
                                         capsuleRepository.loadCapsulePayload(observedCouple?.coupleId, capsule)
                                     },
-                                    timelineMemories = timelineMemories,
+                                    timelineMemories = effectiveTimelineMemories,
+                                    isTimelineOfflineCached = isTimelineOfflineCached,
+                                    offlineCacheStatusLabel = offlineCacheStatusLabel,
+                                    onLoadMemoryReactions = { memoryId ->
+                                        timelineOfflineCache.getReactions(memoryId)
+                                    },
+                                    onToggleMemoryReaction = { memoryId, reaction ->
+                                        timelineOfflineCache.toggleReaction(memoryId, reaction)
+                                    },
+                                    onLoadMemoryComments = { memoryId ->
+                                        timelineOfflineCache.getComments(memoryId)
+                                    },
+                                    onAddMemoryComment = { memoryId, text ->
+                                        timelineOfflineCache.addComment(
+                                            memoryId = memoryId,
+                                            authorUid = activeOwnerUid,
+                                            authorName = activeDisplayName,
+                                            text = text,
+                                        )
+                                    },
+                                    onDeleteMemoryComment = { memoryId, commentId ->
+                                        timelineOfflineCache.deleteComment(memoryId, commentId)
+                                    },
                                     onCreateTimelineMemory = { title, description, mediaUrls, songUrl, tags, memoryDateMillis ->
                                         timelineRepository.createMemory(
                                             coupleId = observedCouple?.coupleId,
@@ -732,6 +784,16 @@ class MainActivity : ComponentActivity() {
                                             val res = timelineRepository.deleteMemory(observedCouple?.coupleId, memory.id)
                                             if (res is NecklaceResult.Failure) {
                                                 Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                            } else {
+                                                val remaining = effectiveTimelineMemories.filterNot { it.id == memory.id }
+                                                cachedTimelineState = if (remaining.isEmpty()) {
+                                                    timelineOfflineCache.clearMemories(timelineCacheKey)
+                                                    CachedTimelineState()
+                                                } else {
+                                                    val now = System.currentTimeMillis()
+                                                    timelineOfflineCache.saveMemories(timelineCacheKey, remaining, now)
+                                                    CachedTimelineState(remaining, now)
+                                                }
                                             }
                                         }
                                     },
@@ -748,6 +810,10 @@ class MainActivity : ComponentActivity() {
                                         noteRepository.clearLocalNotes()
                                         capsuleRepository.clearLocalCapsules()
                                         timelineRepository.clearLocalItems()
+                                        cachedTimelineState = CachedTimelineState()
+                                        lifecycleScope.launch {
+                                            timelineOfflineCache.clearMemories()
+                                        }
                                         Toast.makeText(
                                             this@MainActivity,
                                             "Çift bağı arşivlendi. Kolyen yeni eşleşmeye hazır.",
@@ -932,6 +998,13 @@ private fun NeckplaceAppShell(
     ) -> NecklaceResult<TimeCapsule>,
     onLoadCapsulePayload: suspend (TimeCapsule) -> NecklaceResult<Pair<String?, String?>>,
     timelineMemories: List<TimelineMemory>,
+    isTimelineOfflineCached: Boolean,
+    offlineCacheStatusLabel: String?,
+    onLoadMemoryReactions: suspend (String) -> Set<MemoryReaction>,
+    onToggleMemoryReaction: suspend (String, MemoryReaction) -> Set<MemoryReaction>,
+    onLoadMemoryComments: suspend (String) -> List<LocalMemoryComment>,
+    onAddMemoryComment: suspend (String, String) -> Result<LocalMemoryComment>,
+    onDeleteMemoryComment: suspend (String, String) -> Unit,
     onCreateTimelineMemory: suspend (
         title: String,
         description: String,
@@ -971,6 +1044,7 @@ private fun NeckplaceAppShell(
     var showCreateCapsuleSheet by rememberSaveable { mutableStateOf(false) }
     var selectedCapsuleId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateMemorySheet by rememberSaveable { mutableStateOf(false) }
+    var selectedMemoryId by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualSerial by rememberSaveable { mutableStateOf<String?>(null) }
     var pairRitualRawUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -1161,6 +1235,23 @@ private fun NeckplaceAppShell(
         )
     }
 
+    val selectedMemory = timelineMemories.firstOrNull { it.id == selectedMemoryId }
+    if (selectedMemory != null) {
+        MemoryDetailSheet(
+            memory = selectedMemory,
+            currentUid = currentUid,
+            partnerDisplayName = partnerProfile?.displayName,
+            isOfflineCached = isTimelineOfflineCached,
+            onLoadReactions = onLoadMemoryReactions,
+            onToggleReaction = onToggleMemoryReaction,
+            onLoadComments = onLoadMemoryComments,
+            onAddComment = onAddMemoryComment,
+            onDeleteComment = onDeleteMemoryComment,
+            onDeleteMemory = onDeleteTimelineMemory,
+            onDismiss = { selectedMemoryId = null },
+        )
+    }
+
     val activeRitualSerial = pairRitualSerial
     val activeRitualRawUrl = pairRitualRawUrl
     if (activeRitualSerial != null && activeRitualRawUrl != null) {
@@ -1265,6 +1356,7 @@ private fun NeckplaceAppShell(
                 MemoriesScreen(
                     onOpenScan = openScan,
                     timelineMemories = timelineMemories,
+                    offlineCacheStatusLabel = offlineCacheStatusLabel,
                     secretNotes = secretNotes,
                     timeCapsules = timeCapsules,
                     currentTotalScans = effectiveTotalScans,
@@ -1272,6 +1364,7 @@ private fun NeckplaceAppShell(
                     partnerDisplayName = partnerProfile?.displayName,
                     onCreateMemory = { showCreateMemorySheet = true },
                     onDeleteMemory = onDeleteTimelineMemory,
+                    onMemoryClick = { memory -> selectedMemoryId = memory.id },
                     onCreateSecretNote = { showCreateNoteSheet = true },
                     onSecretNoteClick = { note -> selectedNoteForRevealId = note.id },
                     onCreateTimeCapsule = { showCreateCapsuleSheet = true },

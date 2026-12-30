@@ -711,6 +711,7 @@ private fun CertificateRow(label: String, value: String) {
 fun MemoriesScreen(
     onOpenScan: () -> Unit,
     timelineMemories: List<TimelineMemory> = emptyList(),
+    offlineCacheStatusLabel: String? = null,
     secretNotes: List<SecretNote> = emptyList(),
     timeCapsules: List<TimeCapsule> = emptyList(),
     currentTotalScans: Int = 0,
@@ -718,6 +719,7 @@ fun MemoriesScreen(
     partnerDisplayName: String? = null,
     onCreateMemory: () -> Unit = {},
     onDeleteMemory: (TimelineMemory) -> Unit = {},
+    onMemoryClick: (TimelineMemory) -> Unit = {},
     onCreateSecretNote: () -> Unit = {},
     onSecretNoteClick: (SecretNote) -> Unit = {},
     onCreateTimeCapsule: () -> Unit = {},
@@ -792,8 +794,10 @@ fun MemoriesScreen(
                     items = timelineMemories,
                     currentUid = currentUid,
                     partnerDisplayName = partnerDisplayName,
+                    offlineCacheStatusLabel = offlineCacheStatusLabel,
                     onCreateMemory = onCreateMemory,
                     onDeleteMemory = onDeleteMemory,
+                    onMemoryClick = onMemoryClick,
                 )
             }
             1 -> {
