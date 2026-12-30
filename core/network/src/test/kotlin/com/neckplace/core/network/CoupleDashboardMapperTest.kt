@@ -28,7 +28,7 @@ class CoupleDashboardMapperTest {
 
     @Test
     fun formatsRelativeTurkishTimeAccurately() {
-        val now = 10_000_000L
+        val now = 10L * 86_400_000L
         assertEquals("Henüz yok", CoupleDashboardMapper.formatRelativeTimeTr(null, now))
         assertEquals("Az önce", CoupleDashboardMapper.formatRelativeTimeTr(now - 20_000L, now))
         assertEquals("5 dk önce", CoupleDashboardMapper.formatRelativeTimeTr(now - 5 * 60_000L, now))
