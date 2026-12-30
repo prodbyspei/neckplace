@@ -58,6 +58,7 @@ import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
 import com.neckplace.core.model.SharedTheme
+import com.neckplace.core.model.TimeCapsule
 import com.neckplace.core.network.HomeDashboardState
 import com.neckplace.core.network.PulseDocumentMapper
 import com.neckplace.core.ui.components.CertificateHeroCard
@@ -709,10 +710,14 @@ private fun CertificateRow(label: String, value: String) {
 fun MemoriesScreen(
     onOpenScan: () -> Unit,
     secretNotes: List<SecretNote> = emptyList(),
+    timeCapsules: List<TimeCapsule> = emptyList(),
+    currentTotalScans: Int = 0,
     currentUid: String = "",
     partnerDisplayName: String? = null,
     onCreateSecretNote: () -> Unit = {},
     onSecretNoteClick: (SecretNote) -> Unit = {},
+    onCreateTimeCapsule: () -> Unit = {},
+    onTimeCapsuleClick: (TimeCapsule) -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val subTabs = listOf("Tünel", "Not & Kapsül", "İstekler")
@@ -818,29 +823,15 @@ fun MemoriesScreen(
                     onCreateNote = onCreateSecretNote,
                     onNoteClick = onSecretNoteClick,
                 )
-                Spacer(modifier = Modifier.height(18.dp))
-                NeckplaceMetalCard(modifier = Modifier.fillMaxWidth(), accentBorder = true) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Outlined.Lock,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Yıldönümü Kapsülü",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = "14 Şubat 2027'de açılacak · 46 gün kaldı (Gün 29'da aktif)",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Spacer(modifier = Modifier.height(22.dp))
+                TimeCapsulesSection(
+                    capsules = timeCapsules,
+                    currentUid = currentUid,
+                    partnerDisplayName = partnerDisplayName,
+                    currentTotalScans = currentTotalScans,
+                    onCreateCapsule = onCreateTimeCapsule,
+                    onCapsuleClick = onTimeCapsuleClick,
+                )
             }
             else -> {
                 NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
