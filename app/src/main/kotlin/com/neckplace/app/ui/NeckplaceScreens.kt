@@ -1,8 +1,10 @@
 package com.neckplace.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,10 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MailOutline
 import androidx.compose.material.icons.outlined.MusicNote
@@ -40,9 +45,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.neckplace.core.model.SharedTheme
 import com.neckplace.core.ui.components.CertificateHeroCard
@@ -110,20 +118,24 @@ fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(modifier = Modifier.height(14.dp))
-        MoodChip(
-            label = currentMoodLabel,
-            onClick = onEditMood,
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        NeckplaceSecondaryButton(
-            text = if (isPaired) "Çift Bağı Aktif ✓" else "Partnerinle Eşleş (Kod / QR)",
-            onClick = onOpenPairing,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MoodChip(
+                label = currentMoodLabel,
+                onClick = onEditMood,
+            )
+            PairingStatusPill(
+                isPaired = isPaired,
+                onClick = onOpenPairing,
+            )
+        }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
         PulseGlowRing(
-            size = 204.dp,
+            size = 208.dp,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 pulseCount += 1
@@ -185,6 +197,11 @@ fun HomeScreen(
             }
         }
 
+        if (!isPaired) {
+            Spacer(modifier = Modifier.height(14.dp))
+            PairingInviteBannerCard(onClick = onOpenPairing)
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
 
         NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
@@ -210,6 +227,138 @@ fun HomeScreen(
                 text = "İkiniz de yanıtladığınızda cevaplar açılır.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PairingStatusPill(
+    isPaired: Boolean,
+    onClick: () -> Unit,
+) {
+    val extended = NeckplaceThemeTokens.extendedColors
+    val primary = MaterialTheme.colorScheme.primary
+    val borderColor = if (isPaired) {
+        extended.success.copy(alpha = 0.55f)
+    } else {
+        extended.borderAccent.copy(alpha = 0.70f)
+    }
+    val containerColor = if (isPaired) {
+        MaterialTheme.colorScheme.surfaceVariant
+    } else {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+    }
+    val contentColor = if (isPaired) extended.success else primary
+
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = if (isPaired) Icons.Outlined.Verified else Icons.Outlined.Link,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (isPaired) "Bağlı" else "Partnerle Eşleş",
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (isPaired) MaterialTheme.colorScheme.onSurface else primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PairingInviteBannerCard(
+    onClick: () -> Unit,
+) {
+    val extended = NeckplaceThemeTokens.extendedColors
+    val primary = MaterialTheme.colorScheme.primary
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(onClick = onClick),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.horizontalGradient(
+                colors = listOf(
+                    extended.borderAccent,
+                    primary.copy(alpha = 0.25f),
+                    extended.hairline,
+                ),
+            ),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            primary.copy(alpha = 0.10f),
+                            MaterialTheme.colorScheme.surface,
+                        ),
+                    ),
+                )
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Link,
+                    contentDescription = null,
+                    tint = primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Partnerinle Bağ Kur",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = "6 haneli kod veya davet bağlantısıyla eşleş",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Outlined.ChevronRight,
+                contentDescription = "Eşleştirme ekranını aç",
+                tint = primary,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
