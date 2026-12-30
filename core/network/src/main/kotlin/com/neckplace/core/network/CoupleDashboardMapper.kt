@@ -94,6 +94,7 @@ object CoupleDashboardMapper {
         lastPulseEpochMillis: Long?,
         nowMillis: Long = System.currentTimeMillis(),
         isDebugPartnerPreview: Boolean = false,
+        partnerMoodUpdatedAtMillis: Long? = null,
     ): HomeDashboardState {
         val isPaired = couple != null
         val isCoupleActive = couple?.status == CoupleStatus.ACTIVE
@@ -150,6 +151,10 @@ object CoupleDashboardMapper {
             else -> "Bağlantı hazırlanıyor"
         }
 
+        val partnerMoodBadge = partnerProfile?.let {
+            MoodSyncMapper.formatMoodBadgeLabelTr(it.mood, partnerMoodUpdatedAtMillis, nowMillis)
+        }
+
         return HomeDashboardState(
             isPaired = isPaired,
             isCoupleActive = isCoupleActive,
@@ -166,7 +171,7 @@ object CoupleDashboardMapper {
             lastTouchActive = lastPulseEpochMillis != null || isCoupleActive,
             partnerDisplayName = partnerName,
             partnerInitials = partnerName?.let { extractInitials(it) },
-            partnerMoodLabel = partnerProfile?.let { formatMoodTr(it.mood) },
+            partnerMoodLabel = partnerMoodBadge,
             partnerStatusLabel = partnerStatusLabel,
             quickNoteTitle = if (isPaired) "Gizli Notlar" else "Bekleyen Not",
             quickNoteLabel = if (isPaired) "Not Bırak" else "1 Örnek Not",
