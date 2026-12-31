@@ -61,4 +61,11 @@
     <string name="lock_subtitle">Use fingerprint, face unlock, or screen lock to view your memories and secret notes.</string>
     <string name="lock_unlock_btn">Unlock</string>
     <string name="lock_unlock_cd">Authenticate to unlock the app</string>
+
+    <!-- Offline Sync -->
+    <string name="settings_sync_title">Offline Sync</string>
+    <string name="settings_sync_synced">Synced · no pending drafts</string>
+    <string name="settings_sync_pending_one">1 action queued · will send when online</string>
+    <string name="settings_sync_pending_many">%1$d actions queued · will send when online</string>
+    <string name="settings_sync_now_btn">Sync Now</string>
 </resources>

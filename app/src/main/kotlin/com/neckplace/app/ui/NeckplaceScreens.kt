@@ -973,6 +973,8 @@ fun SettingsScreen(
     biometricLockEnabled: Boolean = false,
     onToggleBiometricLock: (Boolean) -> Unit = {},
     onOpenSecurityPrivacy: () -> Unit = {},
+    pendingSyncCount: Int = 0,
+    onSyncNow: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
@@ -1385,6 +1387,40 @@ fun SettingsScreen(
                     contentDescription = stringResource(R.string.settings_security_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            accentBorder = pendingSyncCount > 0,
+        ) {
+            Text(
+                text = stringResource(R.string.settings_sync_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = when {
+                    pendingSyncCount <= 0 -> stringResource(R.string.settings_sync_synced)
+                    pendingSyncCount == 1 -> stringResource(R.string.settings_sync_pending_one)
+                    else -> stringResource(R.string.settings_sync_pending_many, pendingSyncCount)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (pendingSyncCount > 0) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    extended.success
+                },
+            )
+            if (pendingSyncCount > 0) {
+                Spacer(modifier = Modifier.height(10.dp))
+                NeckplaceSecondaryButton(
+                    text = stringResource(R.string.settings_sync_now_btn),
+                    onClick = onSyncNow,
                 )
             }
         }

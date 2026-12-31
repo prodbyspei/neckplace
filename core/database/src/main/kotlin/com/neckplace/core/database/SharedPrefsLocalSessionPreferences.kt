@@ -61,4 +61,10 @@ abstract class DatabaseBindingsModule {
     abstract fun bindTimelineOfflineCache(
         impl: SqliteTimelineOfflineCache,
     ): TimelineOfflineCache
+
+    @Binds
+    @Singleton
+    abstract fun bindOfflineSyncQueueStore(
+        impl: SqliteOfflineSyncQueueStore,
+    ): OfflineSyncQueueStore
 }

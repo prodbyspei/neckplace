@@ -151,7 +151,7 @@ flowchart LR
 - [x] **Gün 37 — Dinamik Tema & Mikro-Animasyonlar:** Kolye materyaline göre vurgu rengi (altın/gümüş/rose gold/obsidyen) ve dokunsal (haptic) cila. *(Tamamlandı — 30 Aralık 2026, `NecklaceMaterialThemeResolver`, animasyonlu `NeckplaceTheme`, `CertificateHeroCard` metalik parıltı ve `PulseHapticPlayer` UI dokunuşları)*
 - [x] **Gün 38 — Güvenlik, Gizlilik & KVKK:** Biyometrik uygulama kilidi (`BiometricPrompt`), veri indirme ve kalıcı hesap silme akışı. *(Tamamlandı — 30 Aralık 2026, `BiometricLockHelper`, `SecurityPrivacyPreferences`, `SecurityAndPrivacyPolicy`, `SecurityAndPrivacySheet` & `deleteUserDocuments`)*
 - [x] **Gün 39 — Çoklu Dil & Erişilebilirlik:** Türkçe/İngilizce string altyapısı, TalkBack etiketleri ve kontrast/font ölçeklendirme kontrolü. *(Tamamlandı — 31 Aralık 2026, `locales_config.xml`, TR/EN `strings.xml`, `LocalizationPolicy`, WCAG 2.1 testleri ve TalkBack/minHeight iyileştirmeleri)*
-- [ ] **Gün 40 — Çevrimdışı Senkronizasyon:** Ağ kopmalarında taslak kuyruğu ve `WorkManager` ile otomatik yeniden gönderim.
+- [x] **Gün 40 — Çevrimdışı Senkronizasyon:** Ağ kopmalarında taslak kuyruğu ve `WorkManager` ile otomatik yeniden gönderim. *(Tamamlandı — 31 Aralık 2026 — Faz 5 tamamlandı!)*
 
 ### Faz 6 — Test, Üretim Hazırlığı & Yayın (Gün 41–45)
 - [ ] **Gün 41 — Otomatik Testler:** ViewModel, UseCase, NFC parser birim testleri ve temel akışlarda Compose UI testleri.

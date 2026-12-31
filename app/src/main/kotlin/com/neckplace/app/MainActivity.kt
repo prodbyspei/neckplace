@@ -85,14 +85,20 @@ import com.neckplace.app.ui.SettingsScreen
 import com.neckplace.app.ui.SongOfDaySheet
 import com.neckplace.app.ui.ViewTimeCapsuleSheet
 import com.neckplace.app.ui.displayLabelTr
+import com.neckplace.app.sync.OfflineSyncScheduler
 import com.neckplace.app.widget.NeckplaceWidgetUpdater
 import com.neckplace.core.database.CachedTimelineState
 import com.neckplace.core.database.CoupleWidgetPreferences
 import com.neckplace.core.database.CoupleWidgetSnapshot
 import com.neckplace.core.database.LocalMemoryComment
 import com.neckplace.core.database.LocalSessionPreferences
+import com.neckplace.core.database.MemoryInteractionPolicy
 import com.neckplace.core.database.MemoryReaction
 import com.neckplace.core.database.MilestoneReminderPreferences
+import com.neckplace.core.database.OfflineSyncPolicy
+import com.neckplace.core.database.OfflineSyncQueueStore
+import com.neckplace.core.database.PendingSyncAction
+import com.neckplace.core.database.PendingSyncKind
 import com.neckplace.core.database.ReminderSettings
 import com.neckplace.core.database.SecurityPrivacyPreferences
 import com.neckplace.core.database.SongAndLocationPreferences
@@ -106,6 +112,7 @@ import com.neckplace.core.model.Couple
 import com.neckplace.core.model.DailyAnswer
 import com.neckplace.core.model.Mood
 import com.neckplace.core.model.Necklace
+import com.neckplace.core.model.NecklaceError
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.model.NecklaceStatus
 import com.neckplace.core.model.NoteMediaType
@@ -236,6 +243,9 @@ class MainActivity : FragmentActivity() {
     lateinit var securityPrivacyPreferences: SecurityPrivacyPreferences
 
     @Inject
+    lateinit var offlineSyncQueueStore: OfflineSyncQueueStore
+
+    @Inject
     lateinit var cloudRunVerificationFactory: CloudRunVerificationFactory
 
     @Inject
@@ -337,6 +347,12 @@ class MainActivity : FragmentActivity() {
             }
             val isAppUnlocked by appUnlockedState.collectAsState()
             val lockStatusMsg by biometricStatusMessage.collectAsState()
+            val pendingSyncCount by offlineSyncQueueStore.pendingCount.collectAsState()
+            LaunchedEffect(pendingSyncCount) {
+                if (pendingSyncCount > 0) {
+                    OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                }
+            }
             var selectedPulseTypeName by rememberSaveable { mutableStateOf(PulseType.HEARTBEAT.name) }
             var lastAutoPlayedPulseId by rememberSaveable { mutableStateOf<String?>(null) }
             var hasObservedInitialPulseSnapshot by rememberSaveable { mutableStateOf(false) }
@@ -861,6 +877,8 @@ class MainActivity : FragmentActivity() {
                                         lastExportAtMillis = 0L
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
+                                            OfflineSyncScheduler.cancel(this@MainActivity)
+                                            offlineSyncQueueStore.clearAll()
                                             NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
                                             timelineOfflineCache.clearMemories()
                                             authRepository.signOut()
@@ -936,6 +954,8 @@ class MainActivity : FragmentActivity() {
                                         lastExportAtMillis = 0L
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
+                                            OfflineSyncScheduler.cancel(this@MainActivity)
+                                            offlineSyncQueueStore.clearAll()
                                             NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
                                             timelineOfflineCache.clearMemories()
                                             authRepository.signOut()
@@ -992,7 +1012,25 @@ class MainActivity : FragmentActivity() {
                                         lifecycleScope.launch {
                                             val res = userRepository.updateMood(activeOwnerUid, selectedMood)
                                             if (res is NecklaceResult.Failure) {
-                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                                if (OfflineSyncPolicy.isRetryableErrorMessage(res.error.message)) {
+                                                    offlineSyncQueueStore.enqueue(
+                                                        PendingSyncAction(
+                                                            id = "mood_${UUID.randomUUID().toString().take(8)}",
+                                                            kind = PendingSyncKind.MOOD,
+                                                            coupleId = observedCouple?.coupleId.orEmpty(),
+                                                            ownerUid = activeOwnerUid,
+                                                            payloadPrimary = selectedMood.name,
+                                                        ),
+                                                    )
+                                                    OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "Çevrimdışı kuyruğa alındı · bağlantı gelince gönderilecek.",
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                } else {
+                                                    Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                                }
                                             }
                                         }
                                     },
@@ -1011,7 +1049,25 @@ class MainActivity : FragmentActivity() {
                                                 type = selectedPulseType,
                                             )
                                             if (res is NecklaceResult.Failure) {
-                                                Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                                if (OfflineSyncPolicy.isRetryableErrorMessage(res.error.message)) {
+                                                    offlineSyncQueueStore.enqueue(
+                                                        PendingSyncAction(
+                                                            id = "pulse_${UUID.randomUUID().toString().take(8)}",
+                                                            kind = PendingSyncKind.PULSE,
+                                                            coupleId = observedCouple?.coupleId.orEmpty(),
+                                                            ownerUid = activeOwnerUid,
+                                                            payloadPrimary = selectedPulseType.name,
+                                                        ),
+                                                    )
+                                                    OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                                                    Toast.makeText(
+                                                        this@MainActivity,
+                                                        "Dokunuş çevrimdışı kuyruğa alındı · internet gelince gönderilecek.",
+                                                        Toast.LENGTH_LONG,
+                                                    ).show()
+                                                } else {
+                                                    Toast.makeText(this@MainActivity, res.error.message, Toast.LENGTH_LONG).show()
+                                                }
                                             }
                                         }
                                     },
@@ -1025,7 +1081,7 @@ class MainActivity : FragmentActivity() {
                                     },
                                     secretNotes = secretNotes,
                                     onCreateSecretNote = { title, body, mediaType, mediaUrl, requireNfc ->
-                                        noteRepository.createMediaNote(
+                                        val res = noteRepository.createMediaNote(
                                             coupleId = observedCouple?.coupleId,
                                             authorUid = activeOwnerUid,
                                             title = title,
@@ -1034,6 +1090,36 @@ class MainActivity : FragmentActivity() {
                                             mediaUrl = mediaUrl,
                                             requireNfcReveal = requireNfc,
                                         )
+                                        if (res is NecklaceResult.Failure &&
+                                            OfflineSyncPolicy.isRetryableErrorMessage(res.error.message)
+                                        ) {
+                                            val encodedNote = MemoryInteractionPolicy.encodeStringList(
+                                                listOf(
+                                                    title.orEmpty(),
+                                                    body,
+                                                    mediaType.name,
+                                                    mediaUrl.orEmpty(),
+                                                ),
+                                            )
+                                            offlineSyncQueueStore.enqueue(
+                                                PendingSyncAction(
+                                                    id = "note_${UUID.randomUUID().toString().take(8)}",
+                                                    kind = PendingSyncKind.SECRET_NOTE,
+                                                    coupleId = observedCouple?.coupleId.orEmpty(),
+                                                    ownerUid = activeOwnerUid,
+                                                    payloadPrimary = encodedNote,
+                                                    flag = requireNfc,
+                                                ),
+                                            )
+                                            OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                                            NecklaceResult.Failure(
+                                                NecklaceError.NetworkUnavailable(
+                                                    "Bağlantı yok; not taslağın kuyruğa alındı ve internet gelince otomatik gönderilecek.",
+                                                ),
+                                            )
+                                        } else {
+                                            res
+                                        }
                                     },
                                     onLoadNotePayload = { note ->
                                         noteRepository.loadNotePayload(observedCouple?.coupleId, note)
@@ -1210,13 +1296,36 @@ class MainActivity : FragmentActivity() {
                                     },
                                     wishItems = wishItems,
                                     onCreateWish = { title, notes, category ->
-                                        wishRepository.createWish(
+                                        val res = wishRepository.createWish(
                                             coupleId = observedCouple?.coupleId,
                                             addedByUid = activeOwnerUid,
                                             title = title,
                                             notes = notes,
                                             category = category,
                                         )
+                                        if (res is NecklaceResult.Failure &&
+                                            OfflineSyncPolicy.isRetryableErrorMessage(res.error.message)
+                                        ) {
+                                            offlineSyncQueueStore.enqueue(
+                                                PendingSyncAction(
+                                                    id = "wish_${UUID.randomUUID().toString().take(8)}",
+                                                    kind = PendingSyncKind.WISH,
+                                                    coupleId = observedCouple?.coupleId.orEmpty(),
+                                                    ownerUid = activeOwnerUid,
+                                                    payloadPrimary = title,
+                                                    payloadSecondary = notes.orEmpty(),
+                                                    payloadTertiary = category.name,
+                                                ),
+                                            )
+                                            OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                                            NecklaceResult.Failure(
+                                                NecklaceError.NetworkUnavailable(
+                                                    "Bağlantı yok; hayal taslağın kuyruğa alındı ve internet gelince otomatik gönderilecek.",
+                                                ),
+                                            )
+                                        } else {
+                                            res
+                                        }
                                     },
                                     onToggleWishCompleted = { wish, completed ->
                                         lifecycleScope.launch {
@@ -1307,6 +1416,8 @@ class MainActivity : FragmentActivity() {
                                         cachedTimelineState = CachedTimelineState()
                                         milestoneScheduler.cancel()
                                         lifecycleScope.launch {
+                                            OfflineSyncScheduler.cancel(this@MainActivity)
+                                            offlineSyncQueueStore.clearAll()
                                             NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
                                             timelineOfflineCache.clearMemories()
                                         }
@@ -1442,6 +1553,8 @@ class MainActivity : FragmentActivity() {
                                         cachedTimelineState = CachedTimelineState()
                                         reminderSettings = ReminderSettings()
                                         lifecycleScope.launch {
+                                            OfflineSyncScheduler.cancel(this@MainActivity)
+                                            offlineSyncQueueStore.clearAll()
                                             sessionPreferences.setPendingNfcPayload(null)
                                             timelineOfflineCache.clearMemories()
                                             NeckplaceWidgetUpdater.refreshAll(this@MainActivity)
@@ -1452,6 +1565,15 @@ class MainActivity : FragmentActivity() {
                                             this@MainActivity,
                                             "Hesabın ve yerel verilerin temizlendi.",
                                             Toast.LENGTH_LONG,
+                                        ).show()
+                                    },
+                                    pendingSyncCount = pendingSyncCount,
+                                    onSyncNow = {
+                                        OfflineSyncScheduler.enqueueConnectedSync(this@MainActivity)
+                                        Toast.makeText(
+                                            this@MainActivity,
+                                            "Bekleyen taslaklar için senkronizasyon başlatıldı.",
+                                            Toast.LENGTH_SHORT,
                                         ).show()
                                     },
                                 )
@@ -1650,6 +1772,8 @@ private fun NeckplaceAppShell(
     onClearLocalCache: () -> Unit,
     onDeleteAccount: suspend () -> NecklaceResult<Unit>,
     onAccountDeleted: () -> Unit,
+    pendingSyncCount: Int,
+    onSyncNow: () -> Unit,
 ) {
     val navController = rememberNavController()
     val tabs = listOf(
@@ -2173,6 +2297,8 @@ private fun NeckplaceAppShell(
                     biometricLockEnabled = biometricLockEnabled,
                     onToggleBiometricLock = onToggleBiometricLock,
                     onOpenSecurityPrivacy = { showSecurityPrivacySheet = true },
+                    pendingSyncCount = pendingSyncCount,
+                    onSyncNow = onSyncNow,
                     onSignOut = onSignOut,
                 )
             }
