@@ -931,9 +931,11 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit = {},
     onOpenArchiveAndExport: () -> Unit = {},
     onPinHomeWidget: () -> Unit = {},
+    biometricLockEnabled: Boolean = false,
+    onToggleBiometricLock: (Boolean) -> Unit = {},
+    onOpenSecurityPrivacy: () -> Unit = {},
     onSignOut: () -> Unit = {},
 ) {
-    var biometricEnabled by rememberSaveable { mutableStateOf(false) }
     val extended = NeckplaceThemeTokens.extendedColors
     val scroll = rememberScrollState()
     val haptics = LocalHapticFeedback.current
@@ -1116,9 +1118,9 @@ fun SettingsScreen(
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
             ToggleRow(
                 title = "Biyometrik Kilit",
-                subtitle = "Uygulama açılışında parmak izi / yüz doğrulama",
-                checked = biometricEnabled,
-                onCheckedChange = { biometricEnabled = it },
+                subtitle = "Uygulama açılışında parmak izi / yüz / ekran kilidi",
+                checked = biometricLockEnabled,
+                onCheckedChange = onToggleBiometricLock,
             )
         }
 
@@ -1251,6 +1253,40 @@ fun SettingsScreen(
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
                     contentDescription = "Veri ve bağ yönetimi",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenSecurityPrivacy,
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Güvenlik, Gizlilik & KVKK",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Uygulama kilidi, veri indirme ve kalıcı hesap silme",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = "Güvenlik, gizlilik ve KVKK ayarları",
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )

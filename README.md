@@ -2,7 +2,7 @@
 
 **Neckplace**, markanın NFC çipli kolyelerini uygulamaya kaydeden, klon korumalı donanım doğrulaması sunan ve sevgililerin fiziksel bir takı üzerinden günlük duygusal bağ kurmasını sağlayan Android öncelikli mobil uygulamadır.
 
-> İlerleme Durumu: **Gün 37 / 45 tamamlandı** (Faz 5: Dinamik tema & mikro-animasyonlar → Sıradaki: Gün 38 — Güvenlik, Gizlilik & KVKK)
+> İlerleme Durumu: **Gün 38 / 45 tamamlandı** (Faz 5: Güvenlik, Gizlilik & KVKK → Sıradaki: Gün 39 — Çoklu Dil & Erişilebilirlik)
 
 ## Telefonuna Kur (İndirilebilir Debug APK)
 

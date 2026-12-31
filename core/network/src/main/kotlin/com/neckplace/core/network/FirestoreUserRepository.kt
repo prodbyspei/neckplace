@@ -239,6 +239,89 @@ class FirestoreUserRepository @Inject constructor(
         }
     }
 
+    suspend fun updateBiometricLock(
+        uid: String,
+        enabled: Boolean,
+    ): NecklaceResult<Unit> {
+        cachedLocalSettings = cachedLocalSettings?.let { existing ->
+            if (existing.uid == uid) existing.copy(biometricLockEnabled = enabled) else existing
+        }
+        val db = firebaseRuntime.firestore
+        if (db == null || uid.isBlank() || uid == "debug-preview-user") {
+            return NecklaceResult.Success(Unit)
+        }
+        return try {
+            db.collection(COLLECTION_USERS_PRIVATE)
+                .document(uid)
+                .update(
+                    mapOf(
+                        "biometricLockEnabled" to enabled,
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            NecklaceResult.Success(Unit)
+        } catch (t: FirebaseFirestoreException) {
+            if (t.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                NecklaceResult.Success(Unit)
+            } else {
+                NecklaceResult.Failure(t.toFirestoreError())
+            }
+        } catch (t: Throwable) {
+            NecklaceResult.Failure(t.toFirestoreError())
+        }
+    }
+
+    /**
+     * Deletes owner `/users_private/{uid}` and `/users/{uid}` documents in a single batch.
+     * Strictly mirrors `firestore.rules`: `/users/{uid}` can only be deleted once `coupleId == ''`.
+     */
+    suspend fun deleteUserDocuments(
+        uid: String,
+        isPaired: Boolean,
+    ): NecklaceResult<Unit> {
+        if (!SecurityAndPrivacyPolicy.canDeleteAccountDirectly(isPaired)) {
+            return NecklaceResult.Failure(
+                NecklaceError.InvalidRequest(
+                    "Hesabını silmeden önce 'Veri Dışa Aktar & Bağ Yönetimi' üzerinden çift bağını arşivlemelisin.",
+                ),
+            )
+        }
+        val db = firebaseRuntime.firestore
+        if (db == null || uid.isBlank() || uid == "debug-preview-user") {
+            cachedLocalProfile = null
+            cachedLocalSettings = null
+            return NecklaceResult.Success(Unit)
+        }
+        return try {
+            val userRef = db.collection(COLLECTION_USERS).document(uid)
+            val privateRef = db.collection(COLLECTION_USERS_PRIVATE).document(uid)
+            val userSnap = userRef.get().await()
+            if (userSnap.exists()) {
+                val remoteCoupleId = (userSnap.getString("coupleId") ?: "").trim()
+                if (remoteCoupleId.isNotEmpty()) {
+                    return NecklaceResult.Failure(
+                        NecklaceError.InvalidRequest(
+                            "Hesabın aktif bir çifte bağlı görünüyor. Önce çift bağını arşivlemelisin.",
+                        ),
+                    )
+                }
+            }
+            val privateSnap = privateRef.get().await()
+            if (userSnap.exists() || privateSnap.exists()) {
+                val batch = db.batch()
+                if (privateSnap.exists()) batch.delete(privateRef)
+                if (userSnap.exists()) batch.delete(userRef)
+                batch.commit().await()
+            }
+            cachedLocalProfile = null
+            cachedLocalSettings = null
+            NecklaceResult.Success(Unit)
+        } catch (t: Throwable) {
+            NecklaceResult.Failure(t.toFirestoreError())
+        }
+    }
+
     private fun Throwable.toFirestoreError(): NecklaceError = when (this) {
         is FirebaseFirestoreException -> when (code) {
             FirebaseFirestoreException.Code.PERMISSION_DENIED ->
