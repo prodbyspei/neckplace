@@ -47,9 +47,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.neckplace.app.R
 import com.neckplace.core.model.NecklaceResult
 import com.neckplace.core.network.KvkkDataSummaryItem
 import com.neckplace.core.network.SecurityAndPrivacyPolicy
@@ -79,23 +83,25 @@ fun BiometricLockOverlay(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            SectionOverlineLabel(text = "NECKPLACE GÜVENLİK")
+            SectionOverlineLabel(text = stringResource(R.string.lock_overline))
             Spacer(modifier = Modifier.height(10.dp))
             PulseGlowRing(
                 size = 152.dp,
                 icon = Icons.Outlined.Lock,
+                contentDescriptionText = stringResource(R.string.lock_unlock_cd),
                 onClick = onUnlockClick,
             )
             Spacer(modifier = Modifier.height(24.dp))
             Text(
-                text = "Uygulama Kilitli",
+                text = stringResource(R.string.lock_title),
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Anılarını ve gizli notlarını görüntülemek için parmak izi, yüz tanıma veya ekran kilidini kullan.",
+                text = stringResource(R.string.lock_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -111,12 +117,12 @@ fun BiometricLockOverlay(
             }
             Spacer(modifier = Modifier.height(28.dp))
             NeckplacePrimaryButton(
-                text = "Kilidi Aç",
+                text = stringResource(R.string.lock_unlock_btn),
                 onClick = onUnlockClick,
             )
             Spacer(modifier = Modifier.height(10.dp))
             NeckplaceSecondaryButton(
-                text = "Çıkış Yap",
+                text = stringResource(R.string.settings_sign_out),
                 onClick = onSignOutClick,
             )
         }

@@ -5,7 +5,60 @@
     <string name="nav_necklace">Kolyem</string>
     <string name="nav_memories">Anılar</string>
     <string name="nav_settings">Ayarlar</string>
-    <string name="placeholder_tagline">NFC çift kolye deneyimi — Faz 0 iskeleti hazır.</string>
+    <string name="placeholder_tagline">NFC çift kolye deneyimi.</string>
     <string name="widget_name">Neckplace Biz</string>
     <string name="widget_description">Gün sayacını, partner ruh halini ve tek dokunuş Seni Düşünüyorum kısayolunu ana ekranda göster.</string>
+
+    <!-- Home -->
+    <string name="home_overline">NECKPLACE</string>
+    <string name="home_title">Biz</string>
+    <string name="home_nfc_scan_cd">NFC kolye tara</string>
+    <string name="home_days_cd">Birlikte geçen süre: %1$s. Tarihleri düzenlemek için dokun.</string>
+    <string name="home_mood_cd">Ruh halin: %1$s. Değiştirmek için dokun.</string>
+    <string name="home_paired_label">Bağlı</string>
+    <string name="home_unpaired_label">Partnerle Eşleş</string>
+    <string name="home_paired_cd">Eşleşme durumu bağlı. Detayları açmak için dokun.</string>
+    <string name="home_unpaired_cd">Partnerle eşleşmek için dokun.</string>
+    <string name="home_pulse_tap_hint">%1$s göndermek için dokun</string>
+    <string name="home_pulse_sent_count">%1$s gönderildi (%2$d)</string>
+
+    <!-- Settings -->
+    <string name="settings_overline">HESAP &amp; TERCİHLER</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_profile_btn">Profil &amp; Dil Düzenle</string>
+    <string name="settings_sign_out">Çıkış Yap</string>
+    <string name="settings_theme_overline">METALİK TEMA (CANLI ÖNİZLEME)</string>
+    <string name="settings_theme_match_prefix">Kolyene göre öneri: %1$s</string>
+    <string name="settings_theme_match_action">Eşleştir</string>
+    <string name="settings_dates_title">Özel Günler &amp; Ortak Tema</string>
+    <string name="settings_dates_cd">Özel günleri düzenle</string>
+    <string name="settings_haptic_title">Kalp Atışı Titreşimi</string>
+    <string name="settings_haptic_subtitle">Pulse gönderiminde ve bildirimde dokunsal ritim</string>
+    <string name="settings_biometric_title">Biyometrik Kilit</string>
+    <string name="settings_biometric_subtitle">Uygulama açılışında parmak izi / yüz / ekran kilidi</string>
+    <string name="settings_notifications_on">Push Bildirimleri Açık</string>
+    <string name="settings_notifications_off">Push Bildirim İzni Kapalı</string>
+    <string name="settings_notifications_grant">Bildirim İzni Ver</string>
+    <string name="settings_firebase_on">Firebase Bağlantısı Aktif</string>
+    <string name="settings_firebase_local">Ücretsiz Firebase (Yerel Önizleme)</string>
+    <string name="settings_language_title">Uygulama Dili (TR / EN)</string>
+    <string name="settings_language_subtitle">Aktif tercih: %1$s · Android dil ayarını aç</string>
+    <string name="settings_language_cd">Uygulama dilini değiştir</string>
+    <string name="settings_language_fallback_toast">Dil değiştirmek için Android Ayarlar → Uygulamalar → Neckplace → Dil menüsünü kullanabilirsin.</string>
+    <string name="settings_widget_title">Ana Ekran Widget\'ı</string>
+    <string name="settings_widget_subtitle">Gün sayacı, ruh hali ve tek dokunuş Seni Düşünüyorum widget\'ını ekle</string>
+    <string name="settings_widget_cd">Ana ekran widget\'ını ekle</string>
+    <string name="settings_archive_title">Veri Dışa Aktar &amp; Bağ Yönetimi</string>
+    <string name="settings_archive_subtitle">JSON yedek al veya çift bağını güvenle arşivle</string>
+    <string name="settings_archive_cd">Veri ve bağ yönetimi</string>
+    <string name="settings_security_title">Güvenlik, Gizlilik &amp; KVKK</string>
+    <string name="settings_security_subtitle">Uygulama kilidi, veri indirme ve kalıcı hesap silme</string>
+    <string name="settings_security_cd">Güvenlik, gizlilik ve KVKK ayarları</string>
+
+    <!-- Lock Overlay -->
+    <string name="lock_overline">NECKPLACE GÜVENLİK</string>
+    <string name="lock_title">Uygulama Kilitli</string>
+    <string name="lock_subtitle">Anılarını ve gizli notlarını görüntülemek için parmak izi, yüz tanıma veya ekran kilidini kullan.</string>
+    <string name="lock_unlock_btn">Kilidi Aç</string>
+    <string name="lock_unlock_cd">Kimliğini doğrulayarak kilidi aç</string>
 </resources>

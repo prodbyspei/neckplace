@@ -52,11 +52,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.neckplace.app.R
 import com.neckplace.core.model.PulseEvent
 import com.neckplace.core.model.PulseType
 import com.neckplace.core.model.SecretNote
@@ -121,17 +134,18 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column {
-                SectionOverlineLabel(text = "NECKPLACE")
+                SectionOverlineLabel(text = stringResource(R.string.home_overline))
                 Text(
-                    text = "Biz",
+                    text = stringResource(R.string.home_title),
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.semantics { heading() },
                 )
             }
             IconButton(onClick = onOpenScan) {
                 Icon(
                     imageVector = Icons.Outlined.Nfc,
-                    contentDescription = "NFC Tara",
+                    contentDescription = stringResource(R.string.home_nfc_scan_cd),
                     tint = MaterialTheme.colorScheme.primary,
                 )
             }
@@ -139,9 +153,14 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(22.dp))
 
+        val daysCd = stringResource(R.string.home_days_cd, dashboard.daysTogetherLabel)
         Column(
             modifier = Modifier
                 .clip(RoundedCornerShape(16.dp))
+                .semantics {
+                    role = Role.Button
+                    contentDescription = daysCd
+                }
                 .clickable(onClick = onEditDates)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -166,6 +185,7 @@ fun HomeScreen(
         ) {
             MoodChip(
                 label = currentMoodLabel,
+                contentDescriptionText = stringResource(R.string.home_mood_cd, currentMoodLabel),
                 onClick = onEditMood,
             )
             PairingStatusPill(
@@ -184,19 +204,23 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(18.dp))
 
+        val pulseActionLabel = PulseDocumentMapper.displayLabelTr(selectedPulseType)
+        val pulseHintText = if (pulseCount == 0) {
+            stringResource(R.string.home_pulse_tap_hint, pulseActionLabel)
+        } else {
+            stringResource(R.string.home_pulse_sent_count, pulseActionLabel, pulseCount)
+        }
+
         PulseGlowRing(
             size = 196.dp,
+            contentDescriptionText = pulseHintText,
             onClick = {
                 pulseCount += 1
                 onPulseSent()
             },
         )
         Text(
-            text = if (pulseCount == 0) {
-                "${PulseDocumentMapper.displayLabelTr(selectedPulseType)} göndermek için dokun"
-            } else {
-                "${PulseDocumentMapper.displayLabelTr(selectedPulseType)} gönderildi ($pulseCount)"
-            },
+            text = pulseHintText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -529,10 +553,24 @@ private fun PairingStatusPill(
         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
     }
     val contentColor = if (isPaired) extended.success else primary
+    val pillLabel = if (isPaired) {
+        stringResource(R.string.home_paired_label)
+    } else {
+        stringResource(R.string.home_unpaired_label)
+    }
+    val pillCd = if (isPaired) {
+        stringResource(R.string.home_paired_cd)
+    } else {
+        stringResource(R.string.home_unpaired_cd)
+    }
 
     Surface(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
+            .semantics {
+                role = Role.Button
+                contentDescription = pillCd
+            }
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(999.dp),
         color = containerColor,
@@ -551,7 +589,7 @@ private fun PairingStatusPill(
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = if (isPaired) "Bağlı" else "Partnerle Eşleş",
+                text = pillLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isPaired) MaterialTheme.colorScheme.onSurface else primary,
                 maxLines = 1,
@@ -921,6 +959,7 @@ fun SettingsScreen(
     isBackendConnected: Boolean = false,
     accountDisplayName: String = "Önizleme Kullanıcısı",
     accountStatusLabel: String = "Yerel oturum",
+    profileLocaleLabel: String = "Türkçe",
     onEditProfile: () -> Unit = {},
     datesSummaryLabel: String = "Yıldönümü ve tanışma tarihi ekle",
     onEditDates: () -> Unit = {},
@@ -939,6 +978,8 @@ fun SettingsScreen(
     val extended = NeckplaceThemeTokens.extendedColors
     val scroll = rememberScrollState()
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val languageFallbackToast = stringResource(R.string.settings_language_fallback_toast)
 
     Column(
         modifier = Modifier
@@ -946,11 +987,12 @@ fun SettingsScreen(
             .verticalScroll(scroll)
             .padding(horizontal = 20.dp, vertical = 20.dp),
     ) {
-        SectionOverlineLabel(text = "HESAP & TERCİHLER")
+        SectionOverlineLabel(text = stringResource(R.string.settings_overline))
         Text(
-            text = "Ayarlar",
+            text = stringResource(R.string.settings_title),
             style = MaterialTheme.typography.headlineLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.semantics { heading() },
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -979,19 +1021,19 @@ fun SettingsScreen(
             }
             Spacer(modifier = Modifier.height(14.dp))
             NeckplacePrimaryButton(
-                text = "Profil & Dil Düzenle",
+                text = stringResource(R.string.settings_profile_btn),
                 onClick = onEditProfile,
             )
             Spacer(modifier = Modifier.height(8.dp))
             NeckplaceSecondaryButton(
-                text = "Çıkış Yap",
+                text = stringResource(R.string.settings_sign_out),
                 onClick = onSignOut,
             )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        SectionOverlineLabel(text = "METALİK TEMA (CANLI ÖNİZLEME)")
+        SectionOverlineLabel(text = stringResource(R.string.settings_theme_overline))
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = selectedMaterialAccent.fullLabelTr,
@@ -1055,16 +1097,19 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Kolyene göre öneri: ${detectedNecklaceMaterial.fullLabelTr}",
+                            text = stringResource(
+                                R.string.settings_theme_match_prefix,
+                                detectedNecklaceMaterial.fullLabelTr,
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Eşleştir",
+                        text = stringResource(R.string.settings_theme_match_action),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -1085,7 +1130,7 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Özel Günler & Ortak Tema",
+                        text = stringResource(R.string.settings_dates_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
@@ -1099,7 +1144,54 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Özel günleri düzenle",
+                    contentDescription = stringResource(R.string.settings_dates_cd),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        NeckplaceMetalCard(
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    runCatching {
+                        context.startActivity(intent)
+                    }.onFailure {
+                        Toast.makeText(context, languageFallbackToast, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    Toast.makeText(context, languageFallbackToast, Toast.LENGTH_LONG).show()
+                }
+            },
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.settings_language_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = stringResource(R.string.settings_language_subtitle, profileLocaleLabel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ChevronRight,
+                    contentDescription = stringResource(R.string.settings_language_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1110,15 +1202,15 @@ fun SettingsScreen(
 
         NeckplaceMetalCard(modifier = Modifier.fillMaxWidth()) {
             ToggleRow(
-                title = "Kalp Atışı Titreşimi",
-                subtitle = "Pulse gönderiminde ve bildirimde dokunsal ritim",
+                title = stringResource(R.string.settings_haptic_title),
+                subtitle = stringResource(R.string.settings_haptic_subtitle),
                 checked = hapticEnabled,
                 onCheckedChange = onHapticEnabledChange,
             )
             HorizontalDivider(color = extended.hairline, modifier = Modifier.padding(vertical = 12.dp))
             ToggleRow(
-                title = "Biyometrik Kilit",
-                subtitle = "Uygulama açılışında parmak izi / yüz / ekran kilidi",
+                title = stringResource(R.string.settings_biometric_title),
+                subtitle = stringResource(R.string.settings_biometric_subtitle),
                 checked = biometricLockEnabled,
                 onCheckedChange = onToggleBiometricLock,
             )
@@ -1139,7 +1231,11 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (notificationsEnabled) "Push Bildirimleri Açık" else "Push Bildirim İzni Kapalı",
+                    text = if (notificationsEnabled) {
+                        stringResource(R.string.settings_notifications_on)
+                    } else {
+                        stringResource(R.string.settings_notifications_off)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     color = if (notificationsEnabled) extended.success else MaterialTheme.colorScheme.onSurface,
                 )
@@ -1153,7 +1249,7 @@ fun SettingsScreen(
             if (!notificationsEnabled) {
                 Spacer(modifier = Modifier.height(12.dp))
                 NeckplacePrimaryButton(
-                    text = "Bildirim İzni Ver",
+                    text = stringResource(R.string.settings_notifications_grant),
                     onClick = onRequestNotificationPermission,
                 )
             }
@@ -1175,9 +1271,9 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (isBackendConnected) {
-                        "Firebase Bağlantısı Aktif"
+                        stringResource(R.string.settings_firebase_on)
                     } else {
-                        "Ücretsiz Firebase (Yerel Önizleme)"
+                        stringResource(R.string.settings_firebase_local)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = if (isBackendConnected) extended.success else MaterialTheme.colorScheme.onSurface,
@@ -1204,13 +1300,13 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Ana Ekran Widget'ı",
+                        text = stringResource(R.string.settings_widget_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Gün sayacı, ruh hali ve tek dokunuş Seni Düşünüyorum widget'ını ekle",
+                        text = stringResource(R.string.settings_widget_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1218,7 +1314,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Ana ekran widget'ını ekle",
+                    contentDescription = stringResource(R.string.settings_widget_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1238,13 +1334,13 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Veri Dışa Aktar & Bağ Yönetimi",
+                        text = stringResource(R.string.settings_archive_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "JSON yedek al veya çift bağını güvenle arşivle",
+                        text = stringResource(R.string.settings_archive_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1252,7 +1348,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Veri ve bağ yönetimi",
+                    contentDescription = stringResource(R.string.settings_archive_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
@@ -1272,13 +1368,13 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Güvenlik, Gizlilik & KVKK",
+                        text = stringResource(R.string.settings_security_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Uygulama kilidi, veri indirme ve kalıcı hesap silme",
+                        text = stringResource(R.string.settings_security_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1286,7 +1382,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.width(8.dp))
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,
-                    contentDescription = "Güvenlik, gizlilik ve KVKK ayarları",
+                    contentDescription = stringResource(R.string.settings_security_cd),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(22.dp),
                 )
