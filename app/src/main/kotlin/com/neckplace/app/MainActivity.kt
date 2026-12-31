@@ -2155,6 +2155,7 @@ private fun NeckplaceAppShell(
                     isBackendConnected = isBackendConnected,
                     accountDisplayName = accountDisplayName,
                     accountStatusLabel = accountStatusLabel,
+                    profileLocaleLabel = profileLocale.label,
                     onEditProfile = {
                         navController.navigate(NeckplaceRoutes.PROFILE) {
                             launchSingleTop = true

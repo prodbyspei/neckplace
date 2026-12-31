@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,6 +57,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,7 +75,7 @@ fun SectionOverlineLabel(
 ) {
     Text(
         text = text.uppercase(),
-        modifier = modifier,
+        modifier = modifier.semantics { heading() },
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
     )
@@ -103,7 +109,7 @@ fun NeckplacePrimaryButton(
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .height(54.dp)
+            .heightIn(min = 54.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -146,7 +152,7 @@ fun NeckplaceSecondaryButton(
         interactionSource = interactionSource,
         modifier = modifier
             .fillMaxWidth()
-            .height(52.dp)
+            .heightIn(min = 52.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -220,6 +226,7 @@ fun MoodChip(
     label: String,
     modifier: Modifier = Modifier,
     dotColor: Color = MaterialTheme.colorScheme.primary,
+    contentDescriptionText: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val extended = NeckplaceThemeTokens.extendedColors
@@ -240,6 +247,12 @@ fun MoodChip(
                 scaleY = scale
             }
             .clip(RoundedCornerShape(999.dp))
+            .semantics {
+                role = Role.Button
+                if (!contentDescriptionText.isNullOrBlank()) {
+                    contentDescription = contentDescriptionText
+                }
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -281,6 +294,7 @@ fun PulseGlowRing(
     size: Dp = 196.dp,
     icon: ImageVector = Icons.Outlined.FavoriteBorder,
     showPendantLineArt: Boolean = false,
+    contentDescriptionText: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -323,6 +337,12 @@ fun PulseGlowRing(
                 scaleY = tapScale
             }
             .clip(CircleShape)
+            .semantics {
+                role = Role.Button
+                if (!contentDescriptionText.isNullOrBlank()) {
+                    contentDescription = contentDescriptionText
+                }
+            }
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,

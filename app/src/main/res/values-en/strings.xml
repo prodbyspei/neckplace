@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Neckplace</string>
+    <string name="nav_home">Us</string>
+    <string name="nav_necklace">Necklace</string>
+    <string name="nav_memories">Memories</string>
+    <string name="nav_settings">Settings</string>
+    <string name="placeholder_tagline">NFC couple necklace experience.</string>
+    <string name="widget_name">Neckplace Us</string>
+    <string name="widget_description">Show your day counter, partner mood, and one-tap Thinking of You shortcut on your home screen.</string>
+
+    <!-- Home -->
+    <string name="home_overline">NECKPLACE</string>
+    <string name="home_title">Us</string>
+    <string name="home_nfc_scan_cd">Scan NFC necklace</string>
+    <string name="home_days_cd">Time together: %1$s. Double tap to edit dates.</string>
+    <string name="home_mood_cd">Your mood: %1$s. Double tap to change.</string>
+    <string name="home_paired_label">Paired</string>
+    <string name="home_unpaired_label">Pair Partner</string>
+    <string name="home_paired_cd">Paired status active. Double tap to open details.</string>
+    <string name="home_unpaired_cd">Double tap to pair with your partner.</string>
+    <string name="home_pulse_tap_hint">Tap to send %1$s</string>
+    <string name="home_pulse_sent_count">%1$s sent (%2$d)</string>
+
+    <!-- Settings -->
+    <string name="settings_overline">ACCOUNT &amp; PREFERENCES</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_profile_btn">Edit Profile &amp; Language</string>
+    <string name="settings_sign_out">Sign Out</string>
+    <string name="settings_theme_overline">METALLIC THEME (LIVE PREVIEW)</string>
+    <string name="settings_theme_match_prefix">Suggested for your necklace: %1$s</string>
+    <string name="settings_theme_match_action">Match</string>
+    <string name="settings_dates_title">Special Dates &amp; Shared Theme</string>
+    <string name="settings_dates_cd">Edit special dates</string>
+    <string name="settings_haptic_title">Heartbeat Haptics</string>
+    <string name="settings_haptic_subtitle">Tactile rhythm when sending or receiving a pulse</string>
+    <string name="settings_biometric_title">Biometric Lock</string>
+    <string name="settings_biometric_subtitle">Fingerprint, face, or screen lock when opening app</string>
+    <string name="settings_notifications_on">Push Notifications On</string>
+    <string name="settings_notifications_off">Push Notification Permission Off</string>
+    <string name="settings_notifications_grant">Allow Notifications</string>
+    <string name="settings_firebase_on">Firebase Connected</string>
+    <string name="settings_firebase_local">Free Firebase (Local Preview)</string>
+    <string name="settings_language_title">App Language (TR / EN)</string>
+    <string name="settings_language_subtitle">Preference: %1$s · Open Android language settings</string>
+    <string name="settings_language_cd">Change app language</string>
+    <string name="settings_language_fallback_toast">To change language, open Android Settings → Apps → Neckplace → Language.</string>
+    <string name="settings_widget_title">Home Screen Widget</string>
+    <string name="settings_widget_subtitle">Pin day counter, mood, and one-tap Thinking of You widget</string>
+    <string name="settings_widget_cd">Pin home screen widget</string>
+    <string name="settings_archive_title">Export Data &amp; Bond Management</string>
+    <string name="settings_archive_subtitle">Download a JSON backup or safely archive your couple bond</string>
+    <string name="settings_archive_cd">Data and bond management</string>
+    <string name="settings_security_title">Security, Privacy &amp; KVKK</string>
+    <string name="settings_security_subtitle">App lock, data download, and permanent account deletion</string>
+    <string name="settings_security_cd">Security, privacy, and KVKK settings</string>
+
+    <!-- Lock Overlay -->
+    <string name="lock_overline">NECKPLACE SECURITY</string>
+    <string name="lock_title">App Locked</string>
+    <string name="lock_subtitle">Use fingerprint, face unlock, or screen lock to view your memories and secret notes.</string>
+    <string name="lock_unlock_btn">Unlock</string>
+    <string name="lock_unlock_cd">Authenticate to unlock the app</string>
+</resources>
