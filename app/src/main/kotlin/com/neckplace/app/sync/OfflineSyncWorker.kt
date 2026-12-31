@@ -79,7 +79,7 @@ class OfflineSyncWorker(
             }
             PendingSyncKind.WISH -> {
                 val category = WishCategory.entries.firstOrNull { it.name == action.payloadTertiary }
-                    ?: WishCategory.PLACE
+                    ?: WishCategory.OTHER
                 entryPoint.wishRepository().createWish(
                     coupleId = coupleId,
                     addedByUid = action.ownerUid,
