@@ -61,4 +61,11 @@
     <string name="lock_subtitle">Anılarını ve gizli notlarını görüntülemek için parmak izi, yüz tanıma veya ekran kilidini kullan.</string>
     <string name="lock_unlock_btn">Kilidi Aç</string>
     <string name="lock_unlock_cd">Kimliğini doğrulayarak kilidi aç</string>
+
+    <!-- Offline Sync -->
+    <string name="settings_sync_title">Çevrimdışı Senkronizasyon</string>
+    <string name="settings_sync_synced">Senkronize · bekleyen taslak yok</string>
+    <string name="settings_sync_pending_one">1 işlem bekliyor · internet gelince gönderilecek</string>
+    <string name="settings_sync_pending_many">%1$d işlem bekliyor · internet gelince gönderilecek</string>
+    <string name="settings_sync_now_btn">Şimdi Senkronize Et</string>
 </resources>
