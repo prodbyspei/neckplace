@@ -1,0 +1,5 @@
+# Örnek Neckplace üretim partisi (gerçek sır veya üretim anahtarı içermez)
+serialNo,batchId,modelCode,chipType,pairGroupId,manufacturedDateIso,activationCodeHash
+NP-2027-000001,BATCH-2027-01,PAIR_SET_GOLD_V1,NTAG424_DNA,PG-2027-001,2027-01-02,
+NP-2027-000002,BATCH-2027-01,PAIR_SET_GOLD_V1,NTAG424_DNA,PG-2027-001,2027-01-02,
+NP-2027-000003,BATCH-2027-01,SILVER_HEART_V1,NTAG213,,2027-01-02,
