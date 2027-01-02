@@ -154,7 +154,7 @@ flowchart LR
 - [x] **Gün 40 — Çevrimdışı Senkronizasyon:** Ağ kopmalarında taslak kuyruğu ve `WorkManager` ile otomatik yeniden gönderim. *(Tamamlandı — 31 Aralık 2026 — Faz 5 tamamlandı!)*
 
 ### Faz 6 — Test, Üretim Hazırlığı & Yayın (Gün 41–45)
-- [ ] **Gün 41 — Otomatik Testler:** ViewModel, UseCase, NFC parser birim testleri ve temel akışlarda Compose UI testleri.
+- [x] **Gün 41 — Otomatik Testler:** ViewModel, UseCase, NFC parser birim testleri ve temel akışlarda Compose UI testleri. *(Tamamlandı — 2 Ocak 2027, `NecklaceUriParserEdgeCasesTest`, `OfflineSyncPayloadRoundTripTest`, `NeckplaceCoreFlowsTest`, `NeckplaceCoreScreensUiTest`, CI XML test özeti & `docs/TESTING.md`)*
 - [ ] **Gün 42 — Gerçek Cihaz & NFC Saha Testi:** Farklı Android modelleri, kılıf kalınlıkları, kilitli ekran ve pil tasarrufu senaryoları.
 - [ ] **Gün 43 — Üretim & Marka Hazırlığı:** Toplu NFC etiket kayıt formatı (CSV/batch), admin doğrulama temeli ve `assetlinks.json` yayını.
 - [ ] **Gün 44 — Release & Mağaza Hazırlığı:** Keystore, R8/ProGuard, Crashlytics/Analytics, Play Store ekran görüntüleri ve gizlilik politikası.
