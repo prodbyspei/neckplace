@@ -103,6 +103,7 @@ fun ScanScreen(
     var armedWriteSerial by remember { mutableStateOf<String?>(null) }
     var simulatedActionLabel by remember { mutableStateOf<String?>(null) }
     var showSimulator by remember { mutableStateOf(false) }
+    var showFieldTest by remember { mutableStateOf(false) }
 
     var showClaimWizard by remember { mutableStateOf(false) }
     var wizardStep by remember { mutableStateOf(ClaimWizardStep.VERIFYING) }
@@ -237,6 +238,15 @@ fun ScanScreen(
         )
     }
 
+    if (BuildConfig.DEBUG && showFieldTest) {
+        val lastChip = (lastEvent as? NfcReadEvent.Success)?.payload?.chipType
+        NfcFieldTestSheet(
+            nfcAvailability = availability,
+            lastDetectedChip = lastChip,
+            onDismiss = { showFieldTest = false },
+        )
+    }
+
     if (showClaimWizard) {
         NecklaceClaimWizardSheet(
             step = wizardStep,
@@ -359,19 +369,29 @@ fun ScanScreen(
 
         if (BuildConfig.DEBUG) {
             Spacer(modifier = Modifier.height(6.dp))
-            MoodChip(
-                label = if (useCloudRunInDebug) {
-                    "Doğrulayıcı: Cloud Run HTTP"
-                } else {
-                    "Doğrulayıcı: Debug Simülatör"
-                },
-                dotColor = if (useCloudRunInDebug) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    NeckplaceThemeTokens.extendedColors.success
-                },
-                onClick = { useCloudRunInDebug = !useCloudRunInDebug },
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MoodChip(
+                    label = if (useCloudRunInDebug) {
+                        "Doğrulayıcı: Cloud Run HTTP"
+                    } else {
+                        "Doğrulayıcı: Debug Simülatör"
+                    },
+                    dotColor = if (useCloudRunInDebug) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        NeckplaceThemeTokens.extendedColors.success
+                    },
+                    onClick = { useCloudRunInDebug = !useCloudRunInDebug },
+                )
+                MoodChip(
+                    label = "Saha Testi",
+                    dotColor = MaterialTheme.colorScheme.primary,
+                    onClick = { showFieldTest = true },
+                )
+            }
         }
 
         Column(
