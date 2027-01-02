@@ -38,8 +38,9 @@ class ProductionBatchManifestTest {
     fun rejectsDuplicateSerialSimulatorChipBadPairCountAndPlaintextCode() {
         val invalidCsv = """
             ${ProductionBatchManifest.CSV_HEADER}
-            NP-DUP-001,BATCH-01,SILVER_HEART_V1,NTAG213,PG-ORPHAN,2027-01-02,PLAIN-CODE
+            NP-DUP-001,BATCH-01,SILVER_HEART_V1,NTAG213,,2027-01-02,PLAIN-CODE
             NP-DUP-001,BATCH-01,SILVER_HEART_V1,SIMULATOR,,2027-13-40,
+            NP-ORPHAN-001,BATCH-01,SILVER_HEART_V1,NTAG213,PG-ORPHAN,2027-01-02,
         """.trimIndent()
 
         val result = ProductionBatchManifest.parseAndValidateCsv(invalidCsv)
