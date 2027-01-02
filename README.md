@@ -2,7 +2,7 @@
 
 **Neckplace**, markanın NFC çipli kolyelerini uygulamaya kaydeden, klon korumalı donanım doğrulaması sunan ve sevgililerin fiziksel bir takı üzerinden günlük duygusal bağ kurmasını sağlayan Android öncelikli mobil uygulamadır.
 
-> İlerleme Durumu: **Gün 44 / 45 tamamlandı** (Faz 6 — final gün: Gün 45 Kapalı Test & V1.0 Çıkışı!)
+> İlerleme Durumu: **Gün 45 / 45 tamamlandı — `v1.0.0` yayına hazır!** 🎉 (Tüm 7 faz tamamlandı)
 
 ## Telefonuna Kur (İndirilebilir Debug APK)
 
@@ -51,6 +51,9 @@ Her push ve PR sonrasında GitHub Actions otomatik olarak kurulabilir bir debug 
 - [Gün 44 Gizlilik Politikası (KVKK & GDPR)](docs/PRIVACY_POLICY.md)
 - [Gün 44 Google Play Mağaza Hazırlığı](docs/PLAY_STORE_LISTING.md)
 - [Gün 44 Release Keystore & R8 Rehberi](docs/RELEASE_KEYSTORE_GUIDE.md)
+- [Gün 45 Kapalı Test & V1.0 Çıkış Rehberi](docs/CLOSED_TESTING_AND_V1_RELEASE.md)
+- [V2 Ürün Backlog Planı](docs/V2_BACKLOG.md)
+- [Sürüm Geçmişi (CHANGELOG)](CHANGELOG.md)
 
 ## Çalışma Düzeni
 
