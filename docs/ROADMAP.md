@@ -155,7 +155,7 @@ flowchart LR
 
 ### Faz 6 — Test, Üretim Hazırlığı & Yayın (Gün 41–45)
 - [x] **Gün 41 — Otomatik Testler:** ViewModel, UseCase, NFC parser birim testleri ve temel akışlarda Compose UI testleri. *(Tamamlandı — 2 Ocak 2027, `NecklaceUriParserEdgeCasesTest`, `OfflineSyncPayloadRoundTripTest`, `NeckplaceCoreFlowsTest`, `NeckplaceCoreScreensUiTest`, CI XML test özeti & `docs/TESTING.md`)*
-- [ ] **Gün 42 — Gerçek Cihaz & NFC Saha Testi:** Farklı Android modelleri, kılıf kalınlıkları, kilitli ekran ve pil tasarrufu senaryoları.
+- [x] **Gün 42 — Gerçek Cihaz & NFC Saha Testi:** Farklı Android modelleri, kılıf kalınlıkları, kilitli ekran ve pil tasarrufu senaryoları. *(Tamamlandı — 2 Ocak 2027, `NfcFieldDiagnostics`, `NfcFieldDiagnosticsTest`, `NfcFieldTestSheet` & `docs/FIELD_TEST_GUIDE.md`)*
 - [ ] **Gün 43 — Üretim & Marka Hazırlığı:** Toplu NFC etiket kayıt formatı (CSV/batch), admin doğrulama temeli ve `assetlinks.json` yayını.
 - [ ] **Gün 44 — Release & Mağaza Hazırlığı:** Keystore, R8/ProGuard, Crashlytics/Analytics, Play Store ekran görüntüleri ve gizlilik politikası.
 - [ ] **Gün 45 — Kapalı Test & V1.0 Çıkışı:** Google Play Internal/Closed Testing dağıtımı, son düzeltmeler ve V2 backlog planı (iOS, web admin paneli, e-ticaret).
