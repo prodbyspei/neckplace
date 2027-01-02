@@ -90,6 +90,9 @@ jobs:
             "$APKSIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -E "DN:|SHA-1|SHA-256"
           fi
 
+      - name: Verify R8 release build
+        run: ./gradlew :app:assembleRelease --stacktrace
+
       - name: Clean up temporary Firebase config and keystore
         if: always()
         run: rm -f app/google-services.json app/debug.keystore
