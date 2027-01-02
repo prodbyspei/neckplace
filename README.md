@@ -11,6 +11,8 @@ Her push ve PR sonrasında GitHub Actions otomatik olarak kurulabilir bir debug 
 2. Son yeşil çalıştırmayı aç ve **Artifacts → `neckplace-debug-apk`** dosyasını indir.
 3. Zip içindeki `app-debug.apk` dosyasını Android telefonunda kur ("Bilinmeyen kaynaklardan yükleme" izniyle).
 
+> **İmzalı Tam Sürüm APK & AAB (GitHub Release Assets):** Release keystore secret'ları eklendiğinde `.github/workflows/release.yml` her `v*` etiketinde (veya manuel **Run workflow** ile `v1.0.0` için) `neckplace-vX.Y.Z-release.apk`, `.aab` ve `mapping.txt` dosyalarını doğrudan Release **Assets** kısmına yükler. Adımlar: [docs/RELEASE_KEYSTORE_GUIDE.md](docs/RELEASE_KEYSTORE_GUIDE.md).
+
 ## Kesinleşen Mimari ve Ürün Kararları
 
 | Alan | Karar |
