@@ -42,8 +42,46 @@ jobs:
             keytool -list -v -keystore app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
           fi
 
-      - name: Run unit tests and assemble debug APK
-        run: ./gradlew testDebugUnitTest :core:model:test :app:assembleDebug --stacktrace
+      - name: Run unit tests, compile UI tests, and assemble debug APK
+        run: ./gradlew testDebugUnitTest :core:model:test :app:compileDebugAndroidTestKotlin :app:assembleDebug --stacktrace
+
+      - name: Publish unit test summary
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os, xml.etree.ElementTree as ET
+          files = sorted(glob.glob("**/build/test-results/**/TEST-*.xml", recursive=True))
+          tot_t = tot_f = tot_e = tot_s = 0
+          tot_sec = 0.0
+          by_mod = {}
+          for f in files:
+              mod = f.split("/build/")[0]
+              root = ET.parse(f).getroot()
+              t = int(root.attrib.get("tests", 0))
+              fl = int(root.attrib.get("failures", 0))
+              er = int(root.attrib.get("errors", 0))
+              sk = int(root.attrib.get("skipped", 0))
+              tm = float(root.attrib.get("time", 0.0))
+              prev = by_mod.get(mod, [0, 0, 0, 0, 0.0])
+              by_mod[mod] = [prev[0]+t, prev[1]+fl, prev[2]+er, prev[3]+sk, prev[4]+tm]
+              tot_t += t; tot_f += fl; tot_e += er; tot_s += sk; tot_sec += tm
+          lines = [
+              "## Android CI Unit Test Summary",
+              "",
+              "| Module | Tests | Passed | Failures/Errors | Skipped | Time (s) |",
+              "| :--- | ---: | ---: | ---: | ---: | ---: |",
+          ]
+          for mod in sorted(by_mod):
+              t, fl, er, sk, tm = by_mod[mod]
+              lines.append(f"| `{mod}` | {t} | {t-fl-er-sk} | {fl+er} | {sk} | {tm:.2f} |")
+          lines.append(f"| **Total** | **{tot_t}** | **{tot_t-tot_f-tot_e-tot_s}** | **{tot_f+tot_e}** | **{tot_s}** | **{tot_sec:.2f}** |")
+          summary = "\n".join(lines) + "\n"
+          print(summary)
+          out = os.environ.get("GITHUB_STEP_SUMMARY")
+          if out:
+              with open(out, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          PY
 
       - name: Verify APK signing certificate fingerprint
         run: |
